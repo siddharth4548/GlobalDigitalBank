@@ -1,10 +1,14 @@
 package com.gdb.ui;
 
-import com.gdb.controllers.AccountController;
+import com.gdb.controllers.IAccountController;
 import com.gdb.dtos.GenderDTO;
+import com.gdb.dtos.OpenAccountDTO;
 import com.gdb.dtos.OpenCurrentAccountDTO;
 import com.gdb.dtos.OpenSavingsAccountDTO;
 import com.gdb.dtos.PrivilegeDTO;
+import com.gdb.responses.OpenAccountResponse;
+import com.gdb.responses.OpenCurrentAccountResponse;
+import com.gdb.responses.OpenSavingsAccountResponse;
 import com.gdb.utils.AccountValidator;
 
 import java.time.LocalDate;
@@ -15,98 +19,125 @@ import java.util.Scanner;
  * AccountUI
  */
 public class AccountUI {
+    private IAccountController accountController;
 
-    private static class CommonAccountInfo {
-        String name;
-        double initialAmount;
-        PrivilegeDTO privilege;
-        String pin;
-
-        public CommonAccountInfo(String name, double initialAmount, PrivilegeDTO privilege, String pin) {
-            this.name = name;
-            this.initialAmount = initialAmount;
-            this.privilege = privilege;
-            this.pin = pin;
-        }
+    public AccountUI(IAccountController accountController) {
+        this.accountController = accountController;
     }
 
     public void openAccount() {
+        /*
+         * 1. User will be asked to select whether they want to open savings/current
+         * account
+         * 2. Based on the choice, the user will be asked to enter information related
+         * to respective account.
+         * Savings - name, gender, DOB || Current - company name, CID
+         * 3. Input Validation (Ensure each entry follows their respective rules)
+         * 
+         * Savings account :
+         * name - cannot have numbers, cannot have less than 2 letters, cannot have
+         * special characters.(other than " " and "."). Must not be null
+         * DOB - needs to follow dd/MM/yyyy format, needs to be a valid DOB (cannot be
+         * the next day/ older than 18)
+         * aadhar number - Has to be exactly 12 digits long, has to be a valid aadhar.
+         * Gender - Has to be Male, Female or other.
+         * Privlege - Has to be Gold, Silver, Bronze.
+         * PIN number - Has to be a valid 4 digit PIN number. Must not be null
+         * Initial amount - Amount with which the account is opened.
+         * Phone Number - phone number needs to be 10 digits.
+         * 
+         * Current Account:
+         * company name - cannot have numbers, cannot have less than 2 letters, cannot
+         * have special characters(other than " " and ".").Must not be null
+         * CID - Has to be a valid company ID, Cannot contain special characters.
+         * company registration number - has to be a valid 12 digit number.
+         * company url - must follow valid URL format(http/https).
+         * PIN number - Has to be a valid PIN number(Maximum 4 digits). Must not be null
+         * Initial amount - Amount with which the account is opened.
+         * Privlege - Has to be Gold, Silver, Bronze.
+         * 
+         * 4. Navigate to Account Controller
+         * Perform Data validation in the controller
+         * 
+         * 5. Navigate to the Service
+         * Perform core business logic for savings and current account.
+         * 
+         * Savings:
+         * aadhar: Validate aadhar by contacting government API provided.
+         * Check if aadhar has a savings account already active with the bank
+         * Check if given aadhar is blacklisted by the bank.
+         * DOB : validate if age of person is greater than 18.
+         * If above validation is successful:
+         * Generate a new account number
+         * Set the activated date to current date
+         * Account is activated
+         * Account data is stored in the database.
+         * Return the account information with account number generated to the user
+         * 
+         * Current:
+         * Company registration service: Validate Company registration number by
+         * contacting government API provided.
+         * Check if Company registration number has a savings account already active
+         * with the bank
+         * Check if given Company registration number is blacklisted by the bank.
+         * If above validation is successful:
+         * Generate a new account number
+         * Set the activated date to current date
+         * Account is activated
+         * Account data is stored in the database.
+         * Return the account information with account number generated to the user
+         * 
+         */
+
         Scanner sc = new Scanner(System.in);
 
-        // 1. User is asked if they would like to open a "Savings" or "Current" account
+        // User is asked if they would like to open a "Savings" or "Current" account
         String accountTypeChoice = getUserChoiceForAccountType(sc);
 
+        // Based on the choice, the user will be asked to enter information related to
+        // respective account.
+        OpenAccountDTO openAccountDto = null;
         if (accountTypeChoice.equalsIgnoreCase("Savings")) {
-            var savingsAccountDTO = acceptSavingsInformation(sc);
-            // In a real application, you would pass savingsAccountDTO to the controller
+            openAccountDto = acceptSavingsInformation(sc);
         } else {
-            var currentAccountDTO = acceptCurrentInformation(sc);
-            // In a real application, you would pass currentAccountDTO to the controller
+            openAccountDto = acceptCurrentInformation(sc);
         }
 
-        AccountController accountController = new AccountController();
-        accountController.openAccount();
+        var response = accountController.openAccount(openAccountDto);
+        if (response == null) {
+            System.out.println("response is null");
+            return;
+        }
+        displayAccountResponse(response);
     }
 
-    private CommonAccountInfo getCommonInfo(Scanner sc, AccountValidator av) {
-        String name = acceptName(sc, av);
-
-        // Initial Amount
-        double initialAmount;
-        do {
-            System.out.println("Enter initial amount: ");
-            if (sc.hasNextDouble()) {
-                initialAmount = sc.nextDouble();
-                if (av.validateInitialAmount(initialAmount)) {
-                    sc.nextLine(); // consume newline
-                    break;
-                }
-            }
-            System.out.println("Enter a valid positive initial amount.");
-            sc.nextLine(); // Consume bad input
-        } while (true);
-
-        // Privilege tier
-        PrivilegeDTO privilege = null;
-        do {
-            System.out.println("Enter the privilege tier (1: SILVER, 2: GOLD, 3: PLATINUM): ");
-            if (sc.hasNextInt()) {
-                int privChoice = sc.nextInt();
-                sc.nextLine(); // consume newline
-                switch (privChoice) {
-                    case 1:
-                        privilege = PrivilegeDTO.SILVER;
-                        break;
-                    case 2:
-                        privilege = PrivilegeDTO.GOLD;
-                        break;
-                    case 3:
-                        privilege = PrivilegeDTO.PLATINUM;
-                        break;
-                    default:
-                        System.out.println("Enter a valid option.");
-                        continue;
-                }
-                break;
-            }
-            System.out.println("Enter a valid option (1, 2, or 3).");
-            sc.nextLine(); // Consume bad input
-        } while (true);
-
-        // Accept PIN Number
-        String pin;
-        do {
-            System.out.println("Enter a 4-digit PIN: ");
-            pin = sc.nextLine();
-            if (av.validatePin(pin)) {
-                break;
-            }
-            System.out.println("PIN must be a valid 4-digit number.");
-        } while (true);
-
-        return new CommonAccountInfo(name, initialAmount, privilege, pin);
+    public void displayAccountResponse(OpenAccountResponse response) {
+        System.out.println("\n Account Created Successfully ");
+        System.out.println("------------------------------------\n");
+        System.out.println("Account Number : " + response.getAccountNumber());
+        System.out.println("Name           : " + response.getName());
+        System.out.println("Privilege      : " + response.getPrivilegeDTO());
+        System.out.println("Initial Amount : " + response.getInitialAmount());
+        if (response instanceof OpenSavingsAccountResponse) {
+            OpenSavingsAccountResponse savings = (OpenSavingsAccountResponse) response;
+            System.out.println("Type          : Savings");
+            System.out.println("DOB           : " + savings.getDateOfBirth());
+            System.out.println("Gender        : " + savings.getGender());
+            System.out.println("Phone         : " + savings.getPhoneNumber());
+            System.out.println("Aadhar Number : " + savings.getAadharNumber());
+        } else if (response instanceof OpenCurrentAccountResponse) {
+            OpenCurrentAccountResponse current = (OpenCurrentAccountResponse) response;
+            System.out.println("Type          : Current");
+            System.out.println("Company       : " + current.getCompanyName());
+            System.out.println("Website       : " + current.getWebsiteURL());
+            System.out.println("Registration #: " + current.getRegistrationNumber());
+        }
+        System.out.println("------------------------------------\n");
     }
 
+    //
+    // HELPERS
+    //
     private String acceptName(Scanner sc, AccountValidator av) {
         String name;
         do {
@@ -255,5 +286,78 @@ public class AccountUI {
             }
             System.out.println("Enter valid account type.");
         } while (true);
+    }
+
+    private CommonAccountInfo getCommonInfo(Scanner sc, AccountValidator av) {
+        String name = acceptName(sc, av);
+
+        // Initial Amount
+        double initialAmount;
+        do {
+            System.out.println("Enter initial amount: ");
+            if (sc.hasNextDouble()) {
+                initialAmount = sc.nextDouble();
+                if (av.validateInitialAmount(initialAmount)) {
+                    sc.nextLine();
+                    break;
+                }
+            }
+            System.out.println("Enter a valid positive initial amount.");
+            sc.nextLine(); // Consume bad input
+        } while (true);
+
+        // Privilege tier
+        PrivilegeDTO privilege = null;
+        do {
+            System.out.println("Enter the privilege tier (1: SILVER, 2: GOLD, 3: PLATINUM): ");
+            if (sc.hasNextInt()) {
+                int privChoice = sc.nextInt();
+                sc.nextLine();
+                switch (privChoice) {
+                    case 1:
+                        privilege = PrivilegeDTO.SILVER;
+                        break;
+                    case 2:
+                        privilege = PrivilegeDTO.GOLD;
+                        break;
+                    case 3:
+                        privilege = PrivilegeDTO.PLATINUM;
+                        break;
+                    default:
+                        System.out.println("Enter a valid option.");
+                        continue;
+                }
+                break;
+            }
+            System.out.println("Enter a valid option (1, 2, or 3).");
+            sc.nextLine(); // Consume bad input
+        } while (true);
+
+        // Accept PIN Number
+        String pin;
+        do {
+            System.out.println("Enter a 4-digit PIN: ");
+            pin = sc.nextLine();
+            if (av.validatePin(pin)) {
+                break;
+            }
+            System.out.println("PIN must be a valid 4-digit number.");
+        } while (true);
+
+        return new CommonAccountInfo(name, initialAmount, privilege, pin);
+    }
+
+    private static class CommonAccountInfo {
+        String name;
+        double initialAmount;
+        PrivilegeDTO privilege;
+        String pin;
+
+        public CommonAccountInfo(String name, double initialAmount, PrivilegeDTO privilege, String pin) {
+            this.name = name;
+            this.initialAmount = initialAmount;
+            this.privilege = privilege;
+            this.pin = pin;
+        }
     }
 }

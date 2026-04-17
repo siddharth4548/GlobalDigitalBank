@@ -5,8 +5,8 @@ public class CurrentAccount extends Account{
     private String websiteURL;
     private String registrationNumber;
 
-    public CurrentAccount(String accountNumber, String name, Privilege privilege, String pinNumber, String companyName, String websiteURL, String registrationNumber) {
-        super(accountNumber, name, privilege, pinNumber);
+    public CurrentAccount(String accountNumber, String name, double initialBalance, Privilege privilege, String pinNumber, String companyName, String websiteURL, String registrationNumber) {
+        super(accountNumber, name, initialBalance, privilege, pinNumber);
         this.companyName = companyName;
         this.websiteURL = websiteURL;
         this.registrationNumber = registrationNumber;

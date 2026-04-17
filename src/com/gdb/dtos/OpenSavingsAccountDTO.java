@@ -40,11 +40,11 @@ public class OpenSavingsAccountDTO extends OpenAccountDTO {
         this.dateOfBirth = dateOfBirth;
     }
 
-    public GenderDTO getGender() {
+    public GenderDTO getGenderDTO() {
         return gender;
     }
 
-    public void setGender(GenderDTO gender) {
+    public void setGenderDTO(GenderDTO gender) {
         this.gender = gender;
     }
 

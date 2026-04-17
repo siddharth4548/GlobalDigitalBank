@@ -1,0 +1,21 @@
+package com.gdb.repositories;
+
+import com.gdb.models.Account;
+
+/**
+ * IAccountRepository
+ */
+public interface IAccountRepository {
+    
+    public boolean checkIfSavingsAccountExists(String aadharNumber);
+
+    public boolean checkIfCurrentAccountExists(String registrationNumber);
+
+    public boolean checkIfAadharIsBlacklisted(String aadharNumber);
+
+    public boolean checkIfCompanyIsBlacklisted(String registrationNumber);
+    
+    public String generateAccountNumber();
+
+    public boolean storeAccountInformation(Account account);
+}

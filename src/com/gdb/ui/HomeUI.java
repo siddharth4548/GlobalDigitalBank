@@ -6,11 +6,16 @@ import java.util.Scanner;
  * HomeUI
  */
 public class HomeUI {
+    private AccountUI accountUI;
+
+    public HomeUI(AccountUI accountUI) {
+        this.accountUI = accountUI;
+    }
+
     public void showUI() {
         Scanner sc = new Scanner(System.in);
         int selection = 0;
 
-        AccountUI accountUI = new AccountUI();
         do {
             System.out.println("Choose a service");
             System.out.println("-------------------------");
@@ -21,7 +26,8 @@ public class HomeUI {
             System.out.println("5) Withdraw");
             System.out.println("6) Deposit");
             System.out.println("7) Transfer");
-
+            System.out.println("-------------------------");
+            System.out.print("Enter choice: ");
             selection = getUserSelection(sc);
             switch (selection) {
                 case 2:

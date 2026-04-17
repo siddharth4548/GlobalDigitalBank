@@ -86,4 +86,20 @@ public class Account {
     public String getName() {
         return name;
     }
+
+    public LocalDateTime getActivatedDate() {
+        return activatedDate;
+    }
+
+    public void setActivatedDate(LocalDateTime activatedDate) {
+        this.activatedDate = activatedDate;
+    }
+
+    public LocalDateTime getClosedDate() {
+        return closedDate;
+    }
+
+    public void setClosedDate(LocalDateTime closedDate) {
+        this.closedDate = closedDate;
+    }
 }

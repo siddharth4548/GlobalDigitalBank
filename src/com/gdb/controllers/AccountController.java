@@ -1,35 +1,80 @@
 package com.gdb.controllers;
 
-import com.gdb.services.AccountService;
+import com.gdb.services.IAccountService;
 import com.gdb.dtos.OpenAccountDTO;
+import com.gdb.dtos.OpenCurrentAccountDTO;
+import com.gdb.dtos.OpenSavingsAccountDTO;
+import com.gdb.responses.OpenAccountResponse;
+import com.gdb.utils.AccountValidator;
 
-// Boundary Class
-// Will interact with the user input, perform necessary validations
+/**
+ * AccountController
+ * Boundary Class
+ */
+public class AccountController implements IAccountController {
 
-//Class that will interact with the user input, Perform necessary validations, and also provide response to the user.
-// Boundary Class
-public class AccountController {
+    private IAccountService accountService;
+    private AccountValidator validator = new AccountValidator();
 
-    public void openAccount(OpenAccountDTO openAccountDto) {
+    public AccountController(IAccountService accountService) {
+        this.accountService = accountService;
+    }
+
+    public OpenAccountResponse openAccount(OpenAccountDTO openAccountDto) {
         /*
          * 1. Validate Account information.
          * 
          * 2. If there is an error, we send the message back along with the status.
          * 3. Send account to account service.
          */
-        System.out.println("I am in Account Controller open method.");
-        AccountService accountService = new AccountService();
-        accountService.openAccount(openAccountDto);
-        // Receive the response and send back to the user
 
+        if (!validateAccountInformation(openAccountDto)) {
+            System.out.println("Validation failed in Controller.");
+            return null;
+        }
+
+        OpenAccountResponse response = null;
+        try {
+            response = accountService.openAccount(openAccountDto);
+        } catch (Exception e) {
+            System.out.println("Error: " + e.getMessage());
+            // we should return http response probably
+            // with status code and { "error": message } body
+            // so i'm leaving it as Exception e for now
+        }
+
+        if (response == null) {
+            return null;
+        }
+
+        // Receive the response and send back to the user
+        return response; // eventually this should also be an HTTP response
     }
 
     protected boolean validateAccountInformation(OpenAccountDTO openAccountDto) {
         // Check with an if-else to find the nature of the Account information ( Savings
         // or Current)
         // Account validation performed here
-        //
+        boolean isValid = true;
 
-        return false;
+        // Base validations
+        isValid = isValid && validator.validateName(openAccountDto.getName());
+        isValid = isValid && validator.validatePin(openAccountDto.getPinNumber());
+        isValid = isValid && validator.validateInitialAmount(openAccountDto.getInitialAmount());
+        isValid = isValid && validator.validateMinimumBalance(openAccountDto.getPrivilegeDTO(),
+                openAccountDto.getInitialAmount());
+
+        if (openAccountDto instanceof OpenSavingsAccountDTO) {
+            var savings = (OpenSavingsAccountDTO) openAccountDto;
+            isValid = isValid && validator.validatePhoneNumber(savings.getPhoneNumber());
+            isValid = isValid && validator.validateAadharNumber(savings.getAadharNumber());
+        } else if (openAccountDto instanceof OpenCurrentAccountDTO) {
+            var current = (OpenCurrentAccountDTO) openAccountDto;
+            isValid = isValid && validator.validateCompanyName(current.getCompanyName());
+            isValid = isValid && validator.validateCompanyRegistrationNumber(current.getRegistrationNumber());
+            isValid = isValid && validator.validateWebsiteURL(current.getWebsiteURL());
+        }
+
+        return isValid;
     }
 }
