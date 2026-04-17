@@ -4,7 +4,7 @@ import com.gdb.services.IAccountService;
 import com.gdb.dtos.OpenAccountDTO;
 import com.gdb.dtos.OpenCurrentAccountDTO;
 import com.gdb.dtos.OpenSavingsAccountDTO;
-import com.gdb.responses.OpenAccountResponse;
+import com.gdb.dtos.responses.OpenAccountResponse;
 import com.gdb.utils.AccountValidator;
 
 /**
@@ -14,12 +14,14 @@ import com.gdb.utils.AccountValidator;
 public class AccountController implements IAccountController {
 
     private IAccountService accountService;
-    private AccountValidator validator = new AccountValidator();
+    private AccountValidator validator;
 
-    public AccountController(IAccountService accountService) {
+    public AccountController(IAccountService accountService, AccountValidator validator) {
         this.accountService = accountService;
+        this.validator = validator;
     }
 
+    @Override
     public OpenAccountResponse openAccount(OpenAccountDTO openAccountDto) {
         /*
          * 1. Validate Account information.
@@ -36,11 +38,12 @@ public class AccountController implements IAccountController {
         OpenAccountResponse response = null;
         try {
             response = accountService.openAccount(openAccountDto);
+            response.setHttpStatusCode(200);
+            response.setMessage("Success");
         } catch (Exception e) {
-            System.out.println("Error: " + e.getMessage());
-            // we should return http response probably
-            // with status code and { "error": message } body
-            // so i'm leaving it as Exception e for now
+            // TODO: Actually handle all the custom exceptions
+            response.setHttpStatusCode(500);
+            response.setMessage("Internal Server Error");
         }
 
         if (response == null) {

@@ -14,9 +14,7 @@ import com.gdb.exceptions.InvalidAadharException;
 import com.gdb.exceptions.InvalidAgeException;
 import com.gdb.models.*;
 import com.gdb.repositories.IAccountRepository;
-import com.gdb.responses.OpenAccountResponse;
-import com.gdb.responses.OpenCurrentAccountResponse;
-import com.gdb.responses.OpenSavingsAccountResponse;
+import com.gdb.dtos.responses.OpenAccountResponse;
 
 /**
  * AccountService
@@ -31,6 +29,8 @@ public class AccountService implements IAccountService {
         this.aadharApiService = aadharApiService;
     }
 
+    // TODO: Separate methods for the implemenations in service which will
+    // internally call the respective methods in repo
     @Override
     public OpenAccountResponse openAccount(OpenAccountDTO openAccountDTO) throws InvalidAgeException,
             BlacklistedAadharOrCompanyException, AccountAlreadyExistsException, InvalidAadharException {
@@ -84,8 +84,10 @@ public class AccountService implements IAccountService {
 
             // 2.5 Generate a new account number
             String accountNumber = accountRepository.generateAccountNumber();
+            savingsAccountDto.setAccountNumber(accountNumber);
 
             // 2.6 Create and Activate the account
+            // this has got to be moved to its own function
             SavingsAccount sa = new SavingsAccount(
                     accountNumber,
                     savingsAccountDto.getName(),
@@ -102,20 +104,11 @@ public class AccountService implements IAccountService {
             // 2.7 Store Account data in the database
             accountRepository.storeAccountInformation(sa);
 
-            // 2.8 Log transaction (omitted for now)
+            // 2.8 Log transaction (haven't learnt logging yet)
             System.out.println("Savings Account " + sa.getAccountNumber() + " created successfully.");
 
             // 2.9 Return the response DTO
-            return new OpenSavingsAccountResponse(
-                    sa.getAccountNumber(),
-                    sa.getName(),
-                    sa.getPhoneNumber(),
-                    savingsAccountDto.getGenderDTO(),
-                    sa.getDateOfBirth(),
-                    sa.getAadharNumber(),
-                    sa.getBalance(),
-                    savingsAccountDto.getPrivilegeDTO(),
-                    sa.getPinNumber());
+            return new OpenAccountResponse(savingsAccountDto);
 
         } else if (openAccountDTO instanceof OpenCurrentAccountDTO) {
             var currentAccountDto = (OpenCurrentAccountDTO) openAccountDTO;
@@ -149,20 +142,13 @@ public class AccountService implements IAccountService {
 
             // 3.6 Store Account data in the database
             accountRepository.storeAccountInformation(ca);
+            currentAccountDto.setAccountNumber(accountNumber);
 
-            // 3.7 Log transaction (omitted for now)
+            // 3.7 Log transaction (no logging library yet)
             System.out.println("Current Account " + ca.getAccountNumber() + " created successfully.");
 
             // 3.8 Return the response DTO
-            return new OpenCurrentAccountResponse(
-                    ca.getAccountNumber(),
-                    ca.getName(),
-                    currentAccountDto.getPrivilegeDTO(),
-                    ca.getPinNumber(),
-                    ca.getBalance(),
-                    ca.getCompanyName(),
-                    ca.getWebsiteURL(),
-                    ca.getRegistrationNumber());
+            return new OpenAccountResponse(currentAccountDto);
         }
 
         return null;

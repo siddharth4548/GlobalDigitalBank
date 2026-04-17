@@ -1,5 +1,8 @@
 package com.gdb.repositories;
 
+import java.util.Optional;
+
+import com.gdb.exceptions.AccountRecordNotFoundException;
 import com.gdb.models.Account;
 import com.gdb.models.CurrentAccount;
 import com.gdb.models.SavingsAccount;
@@ -12,6 +15,14 @@ import com.gdb.utils.AadharUtils;
  * (Otherwise called DAO: Data Access Object)
  */
 public class AccountRepository implements IAccountRepository {
+
+    @Override
+    public Account getAccountByAccountNumber(String accountNumber) throws AccountRecordNotFoundException {
+        return AccountStore.accounts.stream()
+                .filter(account -> account.getAccountNumber().equalsIgnoreCase(accountNumber))
+                .findFirst()
+                .orElseThrow(() -> new AccountRecordNotFoundException("Account record not found"));
+    }
 
     @Override
     public boolean checkIfSavingsAccountExists(String aadharNumber) {

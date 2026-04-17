@@ -1,6 +1,7 @@
 package com.gdb.dtos;
 
 public class OpenAccountDTO {
+    private String accountNumber;
     private String name;
     private PrivilegeDTO privilegeDTO;
     private String pinNumber;
@@ -11,6 +12,14 @@ public class OpenAccountDTO {
         this.privilegeDTO = privilegeDTO;
         this.pinNumber = pinNumber;
         this.initialAmount = initialAmount;
+    }
+
+    public void setAccountNumber(String accountNumber) {
+        this.accountNumber = accountNumber;
+    }
+
+    public String getAccountNumber() {
+        return accountNumber;
     }
 
     public String getName() {

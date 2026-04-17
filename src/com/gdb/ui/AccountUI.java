@@ -6,9 +6,7 @@ import com.gdb.dtos.OpenAccountDTO;
 import com.gdb.dtos.OpenCurrentAccountDTO;
 import com.gdb.dtos.OpenSavingsAccountDTO;
 import com.gdb.dtos.PrivilegeDTO;
-import com.gdb.responses.OpenAccountResponse;
-import com.gdb.responses.OpenCurrentAccountResponse;
-import com.gdb.responses.OpenSavingsAccountResponse;
+import com.gdb.dtos.responses.OpenAccountResponse;
 import com.gdb.utils.AccountValidator;
 
 import java.time.LocalDate;
@@ -108,25 +106,25 @@ public class AccountUI {
             System.out.println("response is null");
             return;
         }
-        displayAccountResponse(response);
+        displayAccountResponse(response.getOpenAccountDTO());
     }
 
-    public void displayAccountResponse(OpenAccountResponse response) {
+    public void displayAccountResponse(OpenAccountDTO responseDTO) {
         System.out.println("\n Account Created Successfully ");
         System.out.println("------------------------------------\n");
-        System.out.println("Account Number : " + response.getAccountNumber());
-        System.out.println("Name           : " + response.getName());
-        System.out.println("Privilege      : " + response.getPrivilegeDTO());
-        System.out.println("Initial Amount : " + response.getInitialAmount());
-        if (response instanceof OpenSavingsAccountResponse) {
-            OpenSavingsAccountResponse savings = (OpenSavingsAccountResponse) response;
+        System.out.println("Account #      : " + responseDTO.getAccountNumber());
+        System.out.println("Name           : " + responseDTO.getName());
+        System.out.println("Privilege      : " + responseDTO.getPrivilegeDTO());
+        System.out.println("Initial Amount : " + responseDTO.getInitialAmount());
+        if (responseDTO instanceof OpenSavingsAccountDTO) {
+            OpenSavingsAccountDTO savings = (OpenSavingsAccountDTO) responseDTO;
             System.out.println("Type          : Savings");
             System.out.println("DOB           : " + savings.getDateOfBirth());
-            System.out.println("Gender        : " + savings.getGender());
+            System.out.println("Gender        : " + savings.getGenderDTO());
             System.out.println("Phone         : " + savings.getPhoneNumber());
             System.out.println("Aadhar Number : " + savings.getAadharNumber());
-        } else if (response instanceof OpenCurrentAccountResponse) {
-            OpenCurrentAccountResponse current = (OpenCurrentAccountResponse) response;
+        } else if (responseDTO instanceof OpenCurrentAccountDTO) {
+            OpenCurrentAccountDTO current = (OpenCurrentAccountDTO) responseDTO;
             System.out.println("Type          : Current");
             System.out.println("Company       : " + current.getCompanyName());
             System.out.println("Website       : " + current.getWebsiteURL());
@@ -292,6 +290,7 @@ public class AccountUI {
         String name = acceptName(sc, av);
 
         // Initial Amount
+        // TODO: this has to be based on privilege
         double initialAmount;
         do {
             System.out.println("Enter initial amount: ");

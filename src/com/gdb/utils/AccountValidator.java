@@ -6,6 +6,7 @@ import com.gdb.dtos.PrivilegeDTO;
  * AccountValidator
  */
 public class AccountValidator {
+    // TODO: return exceptions if validation fails
     public boolean validateName(String name) {
         return name != null && name.length() >= 3 && name.matches("[a-zA-Z .]+");
     }
@@ -43,7 +44,8 @@ public class AccountValidator {
     }
 
     public boolean validateMinimumBalance(PrivilegeDTO privilege, double amount) {
-        if (privilege == null) return false;
+        if (privilege == null)
+            return false;
         switch (privilege) {
             case SILVER:
                 return amount >= 5000;

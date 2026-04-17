@@ -1,7 +1,7 @@
 package com.gdb.controllers;
 
 import com.gdb.dtos.OpenAccountDTO;
-import com.gdb.responses.OpenAccountResponse;
+import com.gdb.dtos.responses.OpenAccountResponse;
 
 /**
  * IAccountController

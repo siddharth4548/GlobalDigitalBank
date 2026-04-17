@@ -7,9 +7,11 @@ import java.util.Scanner;
  */
 public class HomeUI {
     private AccountUI accountUI;
+    private TransactionUI transactionUI;
 
-    public HomeUI(AccountUI accountUI) {
+    public HomeUI(AccountUI accountUI, TransactionUI transactionUI) {
         this.accountUI = accountUI;
+        this.transactionUI = transactionUI;
     }
 
     public void showUI() {
@@ -33,10 +35,11 @@ public class HomeUI {
                 case 2:
                     accountUI.openAccount();
                     break;
+                case 5:
+                    transactionUI.withdrawUI();
                 case 1:
                 case 3:
                 case 4:
-                case 5:
                 case 6:
                 case 7:
                     System.out.println("Unimplemented");
