@@ -121,7 +121,7 @@ public class TransactionService implements ITransactionService {
             // check if sufficient funds
             checkSufficientFunds(account.getBalance(), dto.getWithdrawAmount());
             if (checkBalanceDropsBelowMinimum(account.getBalance(), dto.getWithdrawAmount(), account.getPrivilege())) {
-                dto.setShouldWarnUser(true);
+                dto.setMinimumBalanceWarning(true);
             }
             // perform withdraw transaction
             newBalance = performWithdrawTransaction(account.getId(), dto.getWithdrawAmount());
@@ -204,6 +204,11 @@ public class TransactionService implements ITransactionService {
 
     private double performWithdrawTransaction(int id, double requestedAmount) throws AccountRecordNotFoundException {
         return transactionRepository.withdrawAmount(id, requestedAmount);
+    }
+
+    private double performTransferTransaction(int fromId, int toId, double transferAmount)
+            throws AccountRecordNotFoundException {
+        return transactionRepository.transferAmount(fromId, toId, transferAmount);
     }
 
     private TransferMode mapToTransferMode(TransferModeDTO dtoMode) {
