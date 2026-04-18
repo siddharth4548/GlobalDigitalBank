@@ -19,18 +19,13 @@ import com.gdb.dtos.responses.OpenAccountResponse;
 /**
  * AccountService
  * Control Class: Has logic
+ * Now refactored to use Strategy pattern via AccountServiceImplFactory.
  */
 public class AccountService implements IAccountService {
-    private IAccountRepository accountRepository;
-    private IAadharApiService aadharApiService;
 
-    public AccountService(IAccountRepository accountRepository, IAadharApiService aadharApiService) {
-        this.accountRepository = accountRepository;
-        this.aadharApiService = aadharApiService;
+    public AccountService() {
     }
 
-    // TODO: Separate methods for the implemenations in service which will
-    // internally call the respective methods in repo
     @Override
     public OpenAccountResponse openAccount(OpenAccountDTO openAccountDTO) throws InvalidAgeException,
             BlacklistedAadharOrCompanyException, AccountAlreadyExistsException, InvalidAadharException {
@@ -58,104 +53,9 @@ public class AccountService implements IAccountService {
          * 3.7 Log the transaction into a file.
          * 3.8 Return the account information with account number generated to the user
          */
-
-        if (openAccountDTO instanceof OpenSavingsAccountDTO) {
-            var savingsAccountDto = (OpenSavingsAccountDTO) openAccountDTO;
-
-            // 2.1 Check if age is greater than 18
-            if (!checkAge(savingsAccountDto.getDateOfBirth())) {
-                throw new InvalidAgeException("Age must be greater than 18");
-            }
-
-            // 2.2 & 2.2.1 Check if account exists and active
-            if (accountRepository.checkIfSavingsAccountExists(savingsAccountDto.getAadharNumber())) {
-                throw new AccountAlreadyExistsException("Active savings account already exists for this Aadhar.");
-            }
-
-            // 2.3 Check if aadhar number is blacklisted
-            if (accountRepository.checkIfAadharIsBlacklisted(savingsAccountDto.getAadharNumber())) {
-                throw new BlacklistedAadharOrCompanyException("Aadhar number is blacklisted.");
-            }
-
-            // 2.4 Check if the aadhar number is valid by contacting the API
-            if (!aadharApiService.checkIfAadharIsValid(savingsAccountDto.getAadharNumber())) {
-                throw new InvalidAadharException("Invalid Aadhar number according to API.");
-            }
-
-            // 2.5 Generate a new account number
-            String accountNumber = accountRepository.generateAccountNumber();
-            savingsAccountDto.setAccountNumber(accountNumber);
-
-            // 2.6 Create and Activate the account
-            // this has got to be moved to its own function
-            SavingsAccount sa = new SavingsAccount(
-                    accountNumber,
-                    savingsAccountDto.getName(),
-                    savingsAccountDto.getInitialAmount(),
-                    Privilege.valueOf(savingsAccountDto.getPrivilegeDTO().name()),
-                    savingsAccountDto.getPinNumber(),
-                    savingsAccountDto.getDateOfBirth(),
-                    Gender.valueOf(savingsAccountDto.getGenderDTO().name()),
-                    savingsAccountDto.getPhoneNumber(),
-                    savingsAccountDto.getAadharNumber());
-            sa.setActive(true);
-            sa.setActivatedDate(LocalDateTime.now());
-
-            // 2.7 Store Account data in the database
-            accountRepository.storeAccountInformation(sa);
-
-            // 2.8 Log transaction (haven't learnt logging yet)
-            System.out.println("Savings Account " + sa.getAccountNumber() + " created successfully.");
-
-            // 2.9 Return the response DTO
-            return new OpenAccountResponse(savingsAccountDto);
-
-        } else if (openAccountDTO instanceof OpenCurrentAccountDTO) {
-            var currentAccountDto = (OpenCurrentAccountDTO) openAccountDTO;
-
-            // 3.1 & 3.1.1 Check if account exists and active
-            if (accountRepository.checkIfCurrentAccountExists(currentAccountDto.getRegistrationNumber())) {
-                throw new AccountAlreadyExistsException(
-                        "Active current account already exists for this registration number.");
-            }
-
-            // 3.2 Check if company registration number is blacklisted
-            if (accountRepository.checkIfCompanyIsBlacklisted(currentAccountDto.getRegistrationNumber())) {
-                throw new BlacklistedAadharOrCompanyException("Company registration number is blacklisted.");
-            }
-
-            // 3.4 Generate a new account number
-            String accountNumber = accountRepository.generateAccountNumber();
-
-            // 3.5 Create and Activate the account
-            CurrentAccount ca = new CurrentAccount(
-                    accountNumber,
-                    currentAccountDto.getName(),
-                    currentAccountDto.getInitialAmount(),
-                    Privilege.valueOf(currentAccountDto.getPrivilegeDTO().name()),
-                    currentAccountDto.getPinNumber(),
-                    currentAccountDto.getCompanyName(),
-                    currentAccountDto.getWebsiteURL(),
-                    currentAccountDto.getRegistrationNumber());
-            ca.setActive(true);
-            ca.setActivatedDate(LocalDateTime.now());
-
-            // 3.6 Store Account data in the database
-            accountRepository.storeAccountInformation(ca);
-            currentAccountDto.setAccountNumber(accountNumber);
-
-            // 3.7 Log transaction (no logging library yet)
-            System.out.println("Current Account " + ca.getAccountNumber() + " created successfully.");
-
-            // 3.8 Return the response DTO
-            return new OpenAccountResponse(currentAccountDto);
-        }
-
-        return null;
-    }
-
-    private boolean checkAge(LocalDate dob) {
-        Period p = Period.between(dob, LocalDate.now());
-        return p.getYears() >= 18;
+        
+        // Delegate to the specific implementation based on DTO type
+        IAccountServiceImpl impl = AccountServiceImplFactory.create(openAccountDTO.getClass());
+        return impl.open(openAccountDTO);
     }
 }

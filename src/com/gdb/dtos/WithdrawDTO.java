@@ -7,7 +7,7 @@ public class WithdrawDTO {
     private String accountNumber;
     private double withdrawAmount;
     private String pinNumber;
-    private boolean shouldWarnUser;
+    private boolean minimumBalanceWarning;
     private double newBalance;
 
     public WithdrawDTO(String accountNumber, double withdrawAmount, String pinNumber) {
@@ -15,7 +15,7 @@ public class WithdrawDTO {
         this.withdrawAmount = withdrawAmount;
         this.pinNumber = pinNumber;
         newBalance = 0;
-        shouldWarnUser = false;
+        minimumBalanceWarning = false;
     }
 
     public void setNewBalance(double newBalance) {
@@ -26,12 +26,12 @@ public class WithdrawDTO {
         return newBalance;
     }
 
-    public void setShouldWarnUser(boolean shouldWarnUser) {
-        this.shouldWarnUser = shouldWarnUser;
+    public void setMinimumBalanceWarning(boolean shouldWarnUser) {
+        this.minimumBalanceWarning = shouldWarnUser;
     }
 
-    public boolean getShouldWarnUser() {
-        return shouldWarnUser;
+    public boolean getMinimumBalanceWarning() {
+        return minimumBalanceWarning;
     }
 
     public String getAccountNumber() {

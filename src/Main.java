@@ -9,6 +9,9 @@ import com.gdb.repositories.IAccountRepository;
 import com.gdb.repositories.ITransactionRepository;
 import com.gdb.repositories.TransactionRepository;
 import com.gdb.services.AccountService;
+import com.gdb.services.AccountServiceCurrentImpl;
+import com.gdb.services.AccountServiceImplFactory;
+import com.gdb.services.AccountServiceSavingsImpl;
 import com.gdb.services.IAccountService;
 import com.gdb.services.ITransactionService;
 import com.gdb.services.TransactionLogService;
@@ -32,7 +35,14 @@ public class Main {
 
         // Initialize the services
         IAadharApiService aadharApiService = new AadharApiService();
-        IAccountService accountService = new AccountService(accountRepository, aadharApiService);
+
+        // Strategy Registration
+        AccountServiceImplFactory.register(com.gdb.dtos.OpenSavingsAccountDTO.class, 
+            new AccountServiceSavingsImpl(accountRepository, aadharApiService));
+        AccountServiceImplFactory.register(com.gdb.dtos.OpenCurrentAccountDTO.class, 
+            new AccountServiceCurrentImpl(accountRepository));
+
+        IAccountService accountService = new AccountService();
         TransactionLogService transactionLogService = new TransactionLogService();
         ITransactionService transactionService = new TransactionService(accountRepository, transactionRepository,
                 transactionLogService);

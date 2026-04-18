@@ -19,9 +19,11 @@ import java.util.Scanner;
  */
 public class AccountUI {
     private IAccountController accountController;
+    private AccountValidator validator;
 
     public AccountUI(IAccountController accountController) {
         this.accountController = accountController;
+        this.validator = new AccountValidator();
     }
 
     public void openAccount() {
@@ -81,152 +83,6 @@ public class AccountUI {
     //
     // HELPERS
     //
-    private String acceptName(Scanner sc, AccountValidator av) {
-        do {
-            System.out.println("Enter your name: ");
-            String name = sc.nextLine();
-            try {
-                av.validateName(name);
-                return name;
-            } catch (InvalidInputException e) {
-                System.out.println(e.getMessage());
-            }
-        } while (true);
-    }
-
-    private OpenSavingsAccountDTO acceptSavingsInformation(Scanner sc) {
-        var av = new AccountValidator();
-        CommonAccountInfo common = getCommonInfo(sc, av);
-
-        // Accept phone number
-        String phoneNumber;
-        do {
-            System.out.println("Enter your phone number (10 digits): ");
-            phoneNumber = sc.nextLine();
-            try {
-                av.validatePhoneNumber(phoneNumber);
-                break;
-            } catch (InvalidInputException e) {
-                System.out.println(e.getMessage());
-            }
-        } while (true);
-
-        // Accept Gender
-        GenderDTO gender = null;
-        do {
-            System.out.println("Enter your gender (1: Male, 2: Female, 3: Other):");
-            if (sc.hasNextInt()) {
-                int genderChoice = sc.nextInt();
-                sc.nextLine(); // consume newline
-                switch (genderChoice) {
-                    case 1:
-                        gender = GenderDTO.MALE;
-                        break;
-                    case 2:
-                        gender = GenderDTO.FEMALE;
-                        break;
-                    case 3:
-                        gender = GenderDTO.OTHER;
-                        break;
-                    default:
-                        System.out.println("Enter a valid option");
-                        continue;
-                }
-                break;
-            }
-            System.out.println("Enter a valid option (1, 2, or 3).");
-            sc.nextLine(); // Consume bad input
-        } while (true);
-
-        // Accept DOB
-        LocalDate dob = null;
-        do {
-            System.out.println("Enter your date of birth (dd/MM/yyyy): ");
-            String inputDate = sc.nextLine();
-            try {
-                dob = LocalDate.parse(inputDate, java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
-                break;
-            } catch (DateTimeParseException e) {
-                System.out.println("Invalid date format. Please use dd/MM/yyyy.");
-            }
-        } while (true);
-
-        // Aadhar Number
-        String aadharNumber;
-        do {
-            System.out.println("Enter your Aadhar number (12 digits): ");
-            aadharNumber = sc.nextLine();
-            try {
-                av.validateAadharNumber(aadharNumber);
-                break;
-            } catch (InvalidInputException e) {
-                System.out.println(e.getMessage());
-            }
-        } while (true);
-
-        return new OpenSavingsAccountDTO(common.name, phoneNumber, gender, dob, aadharNumber, common.initialAmount,
-                common.privilege, common.pin);
-    }
-
-    private OpenCurrentAccountDTO acceptCurrentInformation(Scanner sc) {
-        var av = new AccountValidator();
-        CommonAccountInfo common = getCommonInfo(sc, av);
-
-        // Company Name
-        String companyName;
-        do {
-            System.out.println("Enter company name: ");
-            companyName = sc.nextLine();
-            try {
-                av.validateCompanyName(companyName);
-                break;
-            } catch (InvalidInputException e) {
-                System.out.println(e.getMessage());
-            }
-        } while (true);
-
-        // CID
-        String cid;
-        do {
-            System.out.println("Enter Company ID (CID): ");
-            cid = sc.nextLine();
-            try {
-                av.validateCID(cid);
-                break;
-            } catch (InvalidInputException e) {
-                System.out.println(e.getMessage());
-            }
-        } while (true);
-
-        // Company Registration Number
-        String companyRegistrationNumber;
-        do {
-            System.out.println("Enter Company Registration Number: ");
-            companyRegistrationNumber = sc.nextLine();
-            try {
-                av.validateCompanyRegistrationNumber(companyRegistrationNumber);
-                break;
-            } catch (InvalidInputException e) {
-                System.out.println(e.getMessage());
-            }
-        } while (true);
-
-        // Company Website URL
-        String companyWebsiteURL;
-        do {
-            System.out.println("Enter Company Website URL (e.g., https://example.com): ");
-            companyWebsiteURL = sc.nextLine();
-            try {
-                av.validateWebsiteURL(companyWebsiteURL);
-                break;
-            } catch (InvalidInputException e) {
-                System.out.println(e.getMessage());
-            }
-        } while (true);
-
-        return new OpenCurrentAccountDTO(common.name, common.privilege, common.pin, common.initialAmount, companyName,
-                companyWebsiteURL, companyRegistrationNumber);
-    }
 
     private String getUserChoiceForAccountType(Scanner sc) {
         do {
@@ -239,47 +95,92 @@ public class AccountUI {
         } while (true);
     }
 
-    private CommonAccountInfo getCommonInfo(Scanner sc, AccountValidator av) {
-        String name = acceptName(sc, av);
+    private OpenSavingsAccountDTO acceptSavingsInformation(Scanner sc) {
+        String name = acceptName(sc);
+        PrivilegeDTO privilege = acceptPrivilege(sc);
+        double initialAmount = acceptInitialAmount(sc, privilege);
 
-        // Privilege tier
-        PrivilegeDTO privilege = null;
+        // Savings specific info
+        String phoneNumber = acceptPhoneNumber(sc);
+        GenderDTO gender = acceptGender(sc);
+        LocalDate dob = acceptDateOfBirth(sc);
+        String aadharNumber = acceptAadharNumber(sc);
+
+        // PIN at the end
+        String pin = acceptPin(sc);
+
+        return new OpenSavingsAccountDTO(name, phoneNumber, gender, dob, aadharNumber, initialAmount,
+                privilege, pin);
+    }
+
+    private OpenCurrentAccountDTO acceptCurrentInformation(Scanner sc) {
+        String name = acceptName(sc);
+        PrivilegeDTO privilege = acceptPrivilege(sc);
+        double initialAmount = acceptInitialAmount(sc, privilege);
+
+        // Current specific info
+        String companyName = acceptCompanyName(sc);
+        String cid = acceptCID(sc);
+        String registrationNumber = acceptRegistrationNumber(sc);
+        String websiteURL = acceptWebsiteURL(sc);
+
+        // PIN at the end
+        String pin = acceptPin(sc);
+
+        return new OpenCurrentAccountDTO(name, privilege, pin, initialAmount, companyName,
+                websiteURL, registrationNumber);
+    }
+
+    //
+    // PRIVATE INPUT METHODS
+    //
+
+    private String acceptName(Scanner sc) {
+        do {
+            System.out.println("Enter your name: ");
+            String name = sc.nextLine();
+            try {
+                validator.validateName(name);
+                return name;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
+            }
+        } while (true);
+    }
+
+    private PrivilegeDTO acceptPrivilege(Scanner sc) {
         do {
             System.out.println("Enter the privilege tier (1: SILVER, 2: GOLD, 3: PLATINUM): ");
             if (sc.hasNextInt()) {
                 int privChoice = sc.nextInt();
-                sc.nextLine();
+                sc.nextLine(); // consume newline
                 switch (privChoice) {
                     case 1:
-                        privilege = PrivilegeDTO.SILVER;
-                        break;
+                        return PrivilegeDTO.SILVER;
                     case 2:
-                        privilege = PrivilegeDTO.GOLD;
-                        break;
+                        return PrivilegeDTO.GOLD;
                     case 3:
-                        privilege = PrivilegeDTO.PLATINUM;
-                        break;
+                        return PrivilegeDTO.PLATINUM;
                     default:
                         System.out.println("Enter a valid option.");
                         continue;
                 }
-                break;
             }
             System.out.println("Enter a valid option (1, 2, or 3).");
             sc.nextLine(); // Consume bad input
         } while (true);
+    }
 
-        // Initial Amount
-        double initialAmount = 0;
+    private double acceptInitialAmount(Scanner sc, PrivilegeDTO privilege) {
         do {
             System.out.println("Enter initial amount: ");
             if (sc.hasNextDouble()) {
-                initialAmount = sc.nextDouble();
-                sc.nextLine();
+                double amount = sc.nextDouble();
+                sc.nextLine(); // consume newline
                 try {
-                    av.validateInitialAmount(initialAmount);
-                    av.validateMinimumBalance(privilege, initialAmount);
-                    break;
+                    validator.validateInitialAmount(amount);
+                    validator.validateMinimumBalance(privilege, amount);
+                    return amount;
                 } catch (InvalidInputException e) {
                     System.out.println(e.getMessage());
                 }
@@ -288,34 +189,131 @@ public class AccountUI {
                 sc.nextLine(); // Consume bad input
             }
         } while (true);
+    }
 
-        // Accept PIN Number
-        String pin;
+    private String acceptPin(Scanner sc) {
         do {
             System.out.println("Enter a 4-digit PIN: ");
-            pin = sc.nextLine();
+            String pin = sc.nextLine();
             try {
-                av.validatePin(pin);
-                break;
+                validator.validatePin(pin);
+                return pin;
             } catch (InvalidInputException e) {
                 System.out.println(e.getMessage());
             }
         } while (true);
-
-        return new CommonAccountInfo(name, initialAmount, privilege, pin);
     }
 
-    private static class CommonAccountInfo {
-        String name;
-        double initialAmount;
-        PrivilegeDTO privilege;
-        String pin;
+    private String acceptPhoneNumber(Scanner sc) {
+        do {
+            System.out.println("Enter your phone number (10 digits): ");
+            String phoneNumber = sc.nextLine();
+            try {
+                validator.validatePhoneNumber(phoneNumber);
+                return phoneNumber;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
+            }
+        } while (true);
+    }
 
-        public CommonAccountInfo(String name, double initialAmount, PrivilegeDTO privilege, String pin) {
-            this.name = name;
-            this.initialAmount = initialAmount;
-            this.privilege = privilege;
-            this.pin = pin;
-        }
+    private GenderDTO acceptGender(Scanner sc) {
+        do {
+            System.out.println("Enter your gender (1: Male, 2: Female, 3: Other):");
+            if (sc.hasNextInt()) {
+                int genderChoice = sc.nextInt();
+                sc.nextLine(); // consume newline
+                switch (genderChoice) {
+                    case 1:
+                        return GenderDTO.MALE;
+                    case 2:
+                        return GenderDTO.FEMALE;
+                    case 3:
+                        return GenderDTO.OTHER;
+                    default:
+                        System.out.println("Enter a valid option");
+                        continue;
+                }
+            }
+            System.out.println("Enter a valid option (1, 2, or 3).");
+            sc.nextLine(); // Consume bad input
+        } while (true);
+    }
+
+    private LocalDate acceptDateOfBirth(Scanner sc) {
+        do {
+            System.out.println("Enter your date of birth (dd/MM/yyyy): ");
+            String inputDate = sc.nextLine();
+            try {
+                return LocalDate.parse(inputDate, java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+            } catch (DateTimeParseException e) {
+                System.out.println("Invalid date format. Please use dd/MM/yyyy.");
+            }
+        } while (true);
+    }
+
+    private String acceptAadharNumber(Scanner sc) {
+        do {
+            System.out.println("Enter your Aadhar number (12 digits): ");
+            String aadharNumber = sc.nextLine();
+            try {
+                validator.validateAadharNumber(aadharNumber);
+                return aadharNumber;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
+            }
+        } while (true);
+    }
+
+    private String acceptCompanyName(Scanner sc) {
+        do {
+            System.out.println("Enter company name: ");
+            String companyName = sc.nextLine();
+            try {
+                validator.validateCompanyName(companyName);
+                return companyName;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
+            }
+        } while (true);
+    }
+
+    private String acceptCID(Scanner sc) {
+        do {
+            System.out.println("Enter Company ID (CID): ");
+            String cid = sc.nextLine();
+            try {
+                validator.validateCID(cid);
+                return cid;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
+            }
+        } while (true);
+    }
+
+    private String acceptRegistrationNumber(Scanner sc) {
+        do {
+            System.out.println("Enter Company Registration Number: ");
+            String regNum = sc.nextLine();
+            try {
+                validator.validateCompanyRegistrationNumber(regNum);
+                return regNum;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
+            }
+        } while (true);
+    }
+
+    private String acceptWebsiteURL(Scanner sc) {
+        do {
+            System.out.println("Enter Company Website URL: ");
+            String websiteURL = sc.nextLine();
+            try {
+                validator.validateWebsiteURL(websiteURL);
+                return websiteURL;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
+            }
+        } while (true);
     }
 }

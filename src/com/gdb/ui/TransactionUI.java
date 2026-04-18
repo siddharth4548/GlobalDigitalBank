@@ -231,7 +231,7 @@ public class TransactionUI {
         System.out.println("Message : " + response.getMessage());
         if (response.getHttpStatusCode() == 200) {
             System.out.println("New Balance : " + dto.getNewBalance());
-            if (response.getWithdrawDTO().getShouldWarnUser()) {
+            if (response.getWithdrawDTO().getMinimumBalanceWarning()) {
                 System.out.println(
                         "Warning: Your balance has dropped below the minimum balance for your privilege tier.");
             }

@@ -73,7 +73,8 @@ public class TransactionService implements ITransactionService {
             }
 
             // Perform transfer
-            double newBalance = transactionRepository.transferAmount(fromAccount.getId(), toAccount.getId(),
+            // Perform transfer
+            double newBalance = performTransferTransaction(fromAccount.getId(), toAccount.getId(),
                     dto.getTransferAmount());
             dto.setNewBalance(newBalance);
 

@@ -48,10 +48,10 @@ public class AccountValidator {
     }
 
     public void validateCompanyRegistrationNumber(String regNum) throws InvalidInputException {
-        // Updated to match the pattern seen in AccountStore (e.g.,
-        // L01111TN2022PLC444333)
-        if (regNum == null || !regNum.matches("^[LU]\\d{5}[A-Z]{2}\\d{4}[A-Z]{3}\\d{6}$")) {
-            throw new InvalidInputException("Invalid Company Registration Number format");
+        // Match any alphanumeric strings with 10-20 characters
+        if (regNum == null || !regNum.matches("^[a-zA-Z0-9]{10,20}$")) {
+            throw new InvalidInputException(
+                    "Invalid Company Registration Number format. Must be 10-20 alphanumeric characters.");
         }
     }
 
