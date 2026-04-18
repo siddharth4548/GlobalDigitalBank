@@ -14,6 +14,7 @@ public class AccountPrivilegeManager {
         } else if (privilege == Privilege.PLATINUM) {
             return 20000;
         }
+        return 0;
     }
 
 }

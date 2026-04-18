@@ -1,14 +1,22 @@
 package com.gdb.services;
 
+import java.time.LocalDate;
+
+import com.gdb.dtos.TransferDTO;
+import com.gdb.dtos.TransferModeDTO;
 import com.gdb.dtos.WithdrawDTO;
+import com.gdb.dtos.responses.TransferResponse;
 import com.gdb.dtos.responses.WithdrawResponse;
 import com.gdb.exceptions.AccountAlreadyExistsException;
 import com.gdb.exceptions.AccountNotActiveException;
 import com.gdb.exceptions.AccountRecordNotFoundException;
+import com.gdb.exceptions.DailyTransferLimitExceededException;
 import com.gdb.exceptions.IncorrectPinNumberException;
 import com.gdb.exceptions.InsufficientFundsException;
 import com.gdb.models.Account;
+import com.gdb.models.FundTransfer;
 import com.gdb.models.Privilege;
+import com.gdb.models.TransferMode;
 import com.gdb.repositories.IAccountRepository;
 import com.gdb.repositories.ITransactionRepository;
 
@@ -18,12 +26,73 @@ import com.gdb.repositories.ITransactionRepository;
 public class TransactionService implements ITransactionService {
     private IAccountRepository accountRepository;
     private ITransactionRepository transactionRepository;
+    private TransactionLogService transactionLogService;
 
-    public TransactionService(IAccountRepository accountRepository, ITransactionRepository transactionRepository) {
+    public TransactionService(IAccountRepository accountRepository, ITransactionRepository transactionRepository,
+            TransactionLogService transactionLogService) {
         this.accountRepository = accountRepository;
-        this.accountRepository = accountRepository;
+        this.transactionRepository = transactionRepository;
+        this.transactionLogService = transactionLogService;
     }
 
+    @Override
+    public TransferResponse transfer(TransferDTO dto)
+            throws AccountRecordNotFoundException, AccountNotActiveException, IncorrectPinNumberException,
+            InsufficientFundsException, DailyTransferLimitExceededException {
+        // 3. Logic Rules:
+        // From account and To account need to exist and are both active.
+        // PIN number needs to match the PIN for from account number from DB.
+        // From account needs to have sufficient balance
+        // Transfer amount(s) must not exceed the maximum for the privilege level set
+        // for a single day.
+
+        try {
+            // Fetch fromAccount and check if active
+            Account fromAccount = getAccount(dto.getFromAccountNumber());
+            checkAccountIsActive(fromAccount);
+
+            // Fetch toAccount and check if active
+            Account toAccount = getAccount(dto.getToAccountNumber());
+            checkAccountIsActive(toAccount);
+
+            // Check if pin matches
+            checkPinNumber(fromAccount.getPinNumber(), dto.getPinNumber());
+
+            // Check if fromAccount has sufficient funds for this transaction
+            checkSufficientFunds(fromAccount.getBalance(), dto.getTransferAmount());
+
+            // Check if the Transfer is allowed for today
+            checkIsTransferAllowed(fromAccount, dto.getTransferAmount(), LocalDate.now());
+
+            // Check if this transfer results in the fromAccount's balance dropping below
+            // the minumum based on privilege
+            if (checkBalanceDropsBelowMinimum(fromAccount.getBalance(), dto.getTransferAmount(),
+                    fromAccount.getPrivilege())) {
+                // then warn the user
+                dto.setMinimumBalanceWarning(true);
+            }
+
+            // Perform transfer
+            double newBalance = transactionRepository.transferAmount(fromAccount.getId(), toAccount.getId(),
+                    dto.getTransferAmount());
+            dto.setNewBalance(newBalance);
+
+            // Save state
+            FundTransfer fundTransfer = new FundTransfer(fromAccount, toAccount, dto.getTransferAmount(),
+                    mapToTransferMode(dto.getTransferMode()));
+            transactionLogService.logTransfer(fundTransfer, fromAccount.getBalance(), toAccount.getBalance());
+
+            // return response
+            return new TransferResponse(dto);
+
+        } catch (Exception e) {
+            // log
+            System.out.println("Exception: " + e.getMessage());
+            throw e;
+        }
+    }
+
+    @Override
     public WithdrawResponse withdraw(WithdrawDTO dto) throws AccountRecordNotFoundException,
             AccountAlreadyExistsException, IncorrectPinNumberException, InsufficientFundsException,
             AccountNotActiveException {
@@ -40,7 +109,6 @@ public class TransactionService implements ITransactionService {
          * - Transaction log: accountNumber, transaction,
          */
 
-        // Flow
         double newBalance;
         try {
             // Retrieve the Account object
@@ -56,6 +124,7 @@ public class TransactionService implements ITransactionService {
             }
             // perform withdraw transaction
             newBalance = performWithdrawTransaction(account.getId(), dto.getWithdrawAmount());
+            transactionLogService.logWithdraw(account.getAccountNumber(), dto.getWithdrawAmount(), newBalance);
 
         } catch (AccountNotActiveException | AccountRecordNotFoundException | IncorrectPinNumberException
                 | InsufficientFundsException e) {
@@ -66,6 +135,28 @@ public class TransactionService implements ITransactionService {
 
         // return response
         return constructResponse(dto, newBalance);
+    }
+
+    //
+    // PRIVATE METHODS
+    //
+    private boolean checkIsTransferAllowed(Account a, double transferAmount, LocalDate date)
+            throws DailyTransferLimitExceededException {
+        double currentTotal = transactionLogService.getDailyTransferTotal(a.getAccountNumber(), date);
+        double limit = 0;
+        if (a.getPrivilege() == Privilege.PLATINUM) {
+            limit = 100000;
+        } else if (a.getPrivilege() == Privilege.GOLD) {
+            limit = 50000;
+        } else if (a.getPrivilege() == Privilege.SILVER) {
+            limit = 25000;
+        }
+
+        if (currentTotal + transferAmount > limit) {
+            throw new DailyTransferLimitExceededException("Daily transfer limit exceeded for " + a.getPrivilege()
+                    + " tier. Limit: " + limit + ", Current Total: " + currentTotal + ", Requested: " + transferAmount);
+        }
+        return true;
     }
 
     private Account getAccount(String accountNumber) throws AccountRecordNotFoundException {
@@ -110,8 +201,12 @@ public class TransactionService implements ITransactionService {
 
     }
 
-    private double performWithdrawTransaction(int id, double withdrawAmount) throws AccountRecordNotFoundException {
-        return transactionRepository.withdrawAmount(id, withdrawAmount);
+    private double performWithdrawTransaction(int id, double requestedAmount) throws AccountRecordNotFoundException {
+        return transactionRepository.withdrawAmount(id, requestedAmount);
+    }
+
+    private TransferMode mapToTransferMode(TransferModeDTO dtoMode) {
+        return TransferMode.valueOf(dtoMode.name());
     }
 
 }

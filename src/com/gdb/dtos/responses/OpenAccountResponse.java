@@ -11,7 +11,6 @@ import com.gdb.dtos.PrivilegeDTO;
  * the respective methods in repo
  */
 public class OpenAccountResponse {
-    // refactor members status code and message and dto object
     public int httpStatusCode;
     public String message;
     public OpenAccountDTO openAccountDTO;

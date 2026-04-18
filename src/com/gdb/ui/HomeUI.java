@@ -28,22 +28,32 @@ public class HomeUI {
             System.out.println("5) Withdraw");
             System.out.println("6) Deposit");
             System.out.println("7) Transfer");
+            System.out.println("8) Exit");
             System.out.println("-------------------------");
             System.out.print("Enter choice: ");
             selection = getUserSelection(sc);
             switch (selection) {
                 case 2:
                     accountUI.openAccount();
+                    selection = 0;
                     break;
                 case 5:
-                    transactionUI.withdrawUI();
+                    transactionUI.withdraw();
+                    selection = 0;
+                    break;
+                case 7:
+                    transactionUI.transfer();
+                    selection = 0;
+                    break;
                 case 1:
                 case 3:
                 case 4:
                 case 6:
-                case 7:
                     System.out.println("Unimplemented");
                     selection = 0;
+                    break;
+                case 8:
+                    System.out.println("Exiting...");
                     break;
                 default:
                     System.out.println("Invalid option");
@@ -53,6 +63,9 @@ public class HomeUI {
     }
 
     private int getUserSelection(Scanner sc) {
+        if (!sc.hasNextInt()) {
+            sc.nextLine(); // consume bad input
+        }
         return sc.nextInt();
     }
 }

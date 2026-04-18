@@ -19,7 +19,7 @@ public class AccountStore {
     public static final List<Account> blackListedAccounts = new ArrayList<>();
     public static final List<Account> accounts = new ArrayList<>();
 
-    private static final AtomicInteger accountNumberCounter = new AtomicInteger(1000);
+    private static final AtomicInteger accountNumberCounter = new AtomicInteger(1026);
 
     public static String getNextAccountNumber() {
         return String.valueOf(accountNumberCounter.getAndIncrement());
@@ -51,14 +51,16 @@ public class AccountStore {
 
     static {
         for (int i = 1; i <= 25; i++) {
-            SavingsAccount account = new SavingsAccount("100" + (i < 10 ? "0" + i : i), "User " + i, i * 1000.0,
+            String accNum = String.valueOf(1000 + i);
+            SavingsAccount account = new SavingsAccount(accNum, "User " + i, i * 1000.0,
                     Privilege.values()[i % Privilege.values().length], "1234", LocalDate.of(1990 + (i % 10), 1, 1),
                     Gender.values()[i % Gender.values().length], "900000000" + (i % 10), "60000000000" + (i % 10));
             setAccountStatus(account, i % 5 != 0);
             accounts.add(account);
         }
         for (int i = 1; i <= 25; i++) {
-            CurrentAccount account = new CurrentAccount("200" + (i < 10 ? "0" + i : i), "Corp " + i, i * 10000.0,
+            String accNum = String.valueOf(2000 + i);
+            CurrentAccount account = new CurrentAccount(accNum, "Corp " + i, i * 10000.0,
                     Privilege.values()[i % Privilege.values().length], "5678", "Company " + i, "www.c" + i + ".com",
                     "U" + i + "0000000000");
             setAccountStatus(account, i % 5 != 0);

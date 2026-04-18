@@ -5,6 +5,7 @@ import com.gdb.dtos.OpenAccountDTO;
 import com.gdb.dtos.OpenCurrentAccountDTO;
 import com.gdb.dtos.OpenSavingsAccountDTO;
 import com.gdb.dtos.responses.OpenAccountResponse;
+import com.gdb.exceptions.*;
 import com.gdb.utils.AccountValidator;
 
 /**
@@ -23,61 +24,56 @@ public class AccountController implements IAccountController {
 
     @Override
     public OpenAccountResponse openAccount(OpenAccountDTO openAccountDto) {
-        /*
-         * 1. Validate Account information.
-         * 
-         * 2. If there is an error, we send the message back along with the status.
-         * 3. Send account to account service.
-         */
-
-        if (!validateAccountInformation(openAccountDto)) {
-            System.out.println("Validation failed in Controller.");
-            return null;
+        try {
+            validateAccountInformation(openAccountDto);
+        } catch (InvalidInputException e) {
+            System.err.println("Validation failed in Controller: " + e.getMessage());
+            OpenAccountResponse response = new OpenAccountResponse(openAccountDto);
+            response.setHttpStatusCode(400);
+            response.setMessage("Validation Error: " + e.getMessage());
+            return response;
         }
 
         OpenAccountResponse response = null;
         try {
             response = accountService.openAccount(openAccountDto);
             response.setHttpStatusCode(200);
-            response.setMessage("Success");
+            response.setMessage("Account Opened Successfully");
+        } catch (InvalidAgeException | AccountAlreadyExistsException | BlacklistedAadharOrCompanyException
+                | InvalidAadharException e) {
+            response = new OpenAccountResponse(openAccountDto);
+            response.setHttpStatusCode(400);
+            response.setMessage("Error: " + e.getMessage());
         } catch (Exception e) {
-            // TODO: Actually handle all the custom exceptions
+            response = new OpenAccountResponse(openAccountDto);
             response.setHttpStatusCode(500);
-            response.setMessage("Internal Server Error");
+            response.setMessage("Internal Server Error: " + e.getMessage());
         }
 
-        if (response == null) {
-            return null;
-        }
-
-        // Receive the response and send back to the user
-        return response; // eventually this should also be an HTTP response
+        return response;
     }
 
-    protected boolean validateAccountInformation(OpenAccountDTO openAccountDto) {
-        // Check with an if-else to find the nature of the Account information ( Savings
-        // or Current)
-        // Account validation performed here
-        boolean isValid = true;
+    protected void validateAccountInformation(OpenAccountDTO openAccountDto) throws InvalidInputException {
+        if (openAccountDto == null) {
+            throw new InvalidInputException("Account details cannot be null");
+        }
 
         // Base validations
-        isValid = isValid && validator.validateName(openAccountDto.getName());
-        isValid = isValid && validator.validatePin(openAccountDto.getPinNumber());
-        isValid = isValid && validator.validateInitialAmount(openAccountDto.getInitialAmount());
-        isValid = isValid && validator.validateMinimumBalance(openAccountDto.getPrivilegeDTO(),
+        validator.validateName(openAccountDto.getName());
+        validator.validatePin(openAccountDto.getPinNumber());
+        validator.validateInitialAmount(openAccountDto.getInitialAmount());
+        validator.validateMinimumBalance(openAccountDto.getPrivilegeDTO(),
                 openAccountDto.getInitialAmount());
 
         if (openAccountDto instanceof OpenSavingsAccountDTO) {
             var savings = (OpenSavingsAccountDTO) openAccountDto;
-            isValid = isValid && validator.validatePhoneNumber(savings.getPhoneNumber());
-            isValid = isValid && validator.validateAadharNumber(savings.getAadharNumber());
+            validator.validatePhoneNumber(savings.getPhoneNumber());
+            validator.validateAadharNumber(savings.getAadharNumber());
         } else if (openAccountDto instanceof OpenCurrentAccountDTO) {
             var current = (OpenCurrentAccountDTO) openAccountDto;
-            isValid = isValid && validator.validateCompanyName(current.getCompanyName());
-            isValid = isValid && validator.validateCompanyRegistrationNumber(current.getRegistrationNumber());
-            isValid = isValid && validator.validateWebsiteURL(current.getWebsiteURL());
+            validator.validateCompanyName(current.getCompanyName());
+            validator.validateCompanyRegistrationNumber(current.getRegistrationNumber());
+            validator.validateWebsiteURL(current.getWebsiteURL());
         }
-
-        return isValid;
     }
 }
