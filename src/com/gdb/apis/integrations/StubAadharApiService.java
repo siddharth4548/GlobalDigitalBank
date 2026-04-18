@@ -5,7 +5,7 @@ import com.gdb.utils.AadharUtils;
 import java.util.Arrays;
 import java.util.List;
 
-public class AadharApiService implements IAadharApiService {
+public class StubAadharApiService implements IAadharApiService {
 
     // Valid Aadhar numbers from the API mock
     private static final List<String> VALID_AADHAR_NUMBERS = Arrays.asList(

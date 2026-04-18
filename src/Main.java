@@ -1,5 +1,6 @@
-import com.gdb.apis.integrations.AadharApiService;
+import com.gdb.apis.integrations.HttpAadharApiService;
 import com.gdb.apis.integrations.IAadharApiService;
+import com.gdb.apis.integrations.StubAadharApiService;
 import com.gdb.controllers.AccountController;
 import com.gdb.controllers.IAccountController;
 import com.gdb.controllers.ITransactionController;
@@ -34,12 +35,11 @@ public class Main {
         ITransactionRepository transactionRepository = new TransactionRepository();
 
         // Initialize the services
-        IAadharApiService aadharApiService = new AadharApiService();
+        IAadharApiService aadharApiService = new HttpAadharApiService();
 
         // Strategy Registration
         AccountServiceImplFactory.register(com.gdb.dtos.OpenSavingsAccountDTO.class, 
-            new AccountServiceSavingsImpl(accountRepository, aadharApiService));
-        AccountServiceImplFactory.register(com.gdb.dtos.OpenCurrentAccountDTO.class, 
+            new AccountServiceSavingsImpl(accountRepository, aadharApiService));        AccountServiceImplFactory.register(com.gdb.dtos.OpenCurrentAccountDTO.class, 
             new AccountServiceCurrentImpl(accountRepository));
 
         IAccountService accountService = new AccountService();
