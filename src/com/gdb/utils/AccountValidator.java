@@ -61,6 +61,12 @@ public class AccountValidator {
         }
     }
 
+    public void validateCID(String cid) throws InvalidInputException {
+        if (cid == null || !cid.matches("[a-zA-Z0-9]+")) {
+            throw new InvalidInputException("CID cannot be null and cannot contain special characters");
+        }
+    }
+
     public void validateMinimumBalance(PrivilegeDTO privilegeDto, double amount) throws InvalidInputException {
         if (privilegeDto == null) {
             throw new InvalidInputException("Privilege must be specified");

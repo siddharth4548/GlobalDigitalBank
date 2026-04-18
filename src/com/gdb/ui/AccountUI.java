@@ -7,6 +7,7 @@ import com.gdb.dtos.OpenCurrentAccountDTO;
 import com.gdb.dtos.OpenSavingsAccountDTO;
 import com.gdb.dtos.PrivilegeDTO;
 import com.gdb.dtos.responses.OpenAccountResponse;
+import com.gdb.exceptions.InvalidInputException;
 import com.gdb.utils.AccountValidator;
 
 import java.time.LocalDate;
@@ -24,69 +25,6 @@ public class AccountUI {
     }
 
     public void openAccount() {
-        /*
-         * 1. User will be asked to select whether they want to open savings/current
-         * account
-         * 2. Based on the choice, the user will be asked to enter information related
-         * to respective account.
-         * Savings - name, gender, DOB || Current - company name, CID
-         * 3. Input Validation (Ensure each entry follows their respective rules)
-         * 
-         * Savings account :
-         * name - cannot have numbers, cannot have less than 2 letters, cannot have
-         * special characters.(other than " " and "."). Must not be null
-         * DOB - needs to follow dd/MM/yyyy format, needs to be a valid DOB (cannot be
-         * the next day/ older than 18)
-         * aadhar number - Has to be exactly 12 digits long, has to be a valid aadhar.
-         * Gender - Has to be Male, Female or other.
-         * Privlege - Has to be Gold, Silver, Bronze.
-         * PIN number - Has to be a valid 4 digit PIN number. Must not be null
-         * Initial amount - Amount with which the account is opened.
-         * Phone Number - phone number needs to be 10 digits.
-         * 
-         * Current Account:
-         * company name - cannot have numbers, cannot have less than 2 letters, cannot
-         * have special characters(other than " " and ".").Must not be null
-         * CID - Has to be a valid company ID, Cannot contain special characters.
-         * company registration number - has to be a valid 12 digit number.
-         * company url - must follow valid URL format(http/https).
-         * PIN number - Has to be a valid PIN number(Maximum 4 digits). Must not be null
-         * Initial amount - Amount with which the account is opened.
-         * Privlege - Has to be Gold, Silver, Bronze.
-         * 
-         * 4. Navigate to Account Controller
-         * Perform Data validation in the controller
-         * 
-         * 5. Navigate to the Service
-         * Perform core business logic for savings and current account.
-         * 
-         * Savings:
-         * aadhar: Validate aadhar by contacting government API provided.
-         * Check if aadhar has a savings account already active with the bank
-         * Check if given aadhar is blacklisted by the bank.
-         * DOB : validate if age of person is greater than 18.
-         * If above validation is successful:
-         * Generate a new account number
-         * Set the activated date to current date
-         * Account is activated
-         * Account data is stored in the database.
-         * Return the account information with account number generated to the user
-         * 
-         * Current:
-         * Company registration service: Validate Company registration number by
-         * contacting government API provided.
-         * Check if Company registration number has a savings account already active
-         * with the bank
-         * Check if given Company registration number is blacklisted by the bank.
-         * If above validation is successful:
-         * Generate a new account number
-         * Set the activated date to current date
-         * Account is activated
-         * Account data is stored in the database.
-         * Return the account information with account number generated to the user
-         * 
-         */
-
         Scanner sc = new Scanner(System.in);
 
         // User is asked if they would like to open a "Savings" or "Current" account
@@ -103,9 +41,16 @@ public class AccountUI {
 
         var response = accountController.openAccount(openAccountDto);
         if (response == null) {
-            System.out.println("response is null");
+            System.out.println("Error: No response from server.");
             return;
         }
+
+        if (response.getHttpStatusCode() != 200) {
+            System.out.println("Account opening failed.");
+            System.out.println("Details: " + response.getMessage());
+            return;
+        }
+
         displayAccountResponse(response.getOpenAccountDTO());
     }
 
@@ -137,16 +82,15 @@ public class AccountUI {
     // HELPERS
     //
     private String acceptName(Scanner sc, AccountValidator av) {
-        String name;
         do {
             System.out.println("Enter your name: ");
-            name = sc.nextLine();
-            if (!av.validateName(name)) {
-                System.out.println(
-                        "Name cannot be null, must be at least 3 characters, and cannot contain special characters or numbers (except . and spaces).");
-                continue;
+            String name = sc.nextLine();
+            try {
+                av.validateName(name);
+                return name;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
             }
-            return name;
         } while (true);
     }
 
@@ -159,11 +103,12 @@ public class AccountUI {
         do {
             System.out.println("Enter your phone number (10 digits): ");
             phoneNumber = sc.nextLine();
-            if (!av.validatePhoneNumber(phoneNumber)) {
-                System.out.println("Phone number must be a valid 10-digit number.");
-                continue;
+            try {
+                av.validatePhoneNumber(phoneNumber);
+                break;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
             }
-            break;
         } while (true);
 
         // Accept Gender
@@ -211,11 +156,12 @@ public class AccountUI {
         do {
             System.out.println("Enter your Aadhar number (12 digits): ");
             aadharNumber = sc.nextLine();
-            if (!av.validateAadharNumber(aadharNumber)) {
-                System.out.println("Aadhar number must be a valid 12-digit number.");
-                continue;
+            try {
+                av.validateAadharNumber(aadharNumber);
+                break;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
             }
-            break;
         } while (true);
 
         return new OpenSavingsAccountDTO(common.name, phoneNumber, gender, dob, aadharNumber, common.initialAmount,
@@ -231,11 +177,12 @@ public class AccountUI {
         do {
             System.out.println("Enter company name: ");
             companyName = sc.nextLine();
-            if (av.validateCompanyName(companyName)) {
+            try {
+                av.validateCompanyName(companyName);
                 break;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
             }
-            System.out.println(
-                    "Company name cannot be null, must be at least 3 characters, and cannot contain special characters (except . and spaces).");
         } while (true);
 
         // CID
@@ -243,21 +190,25 @@ public class AccountUI {
         do {
             System.out.println("Enter Company ID (CID): ");
             cid = sc.nextLine();
-            if (av.validateCID(cid)) {
+            try {
+                av.validateCID(cid);
                 break;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
             }
-            System.out.println("CID cannot be null and cannot contain special characters.");
         } while (true);
 
         // Company Registration Number
         String companyRegistrationNumber;
         do {
-            System.out.println("Enter Company Registration Number (12 digits): ");
+            System.out.println("Enter Company Registration Number: ");
             companyRegistrationNumber = sc.nextLine();
-            if (av.validateCompanyRegistrationNumber(companyRegistrationNumber)) {
+            try {
+                av.validateCompanyRegistrationNumber(companyRegistrationNumber);
                 break;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
             }
-            System.out.println("Company Registration Number must be a valid 12-digit number.");
         } while (true);
 
         // Company Website URL
@@ -265,10 +216,12 @@ public class AccountUI {
         do {
             System.out.println("Enter Company Website URL (e.g., https://example.com): ");
             companyWebsiteURL = sc.nextLine();
-            if (av.validateWebsiteURL(companyWebsiteURL)) {
+            try {
+                av.validateWebsiteURL(companyWebsiteURL);
                 break;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
             }
-            System.out.println("Company Website URL must start with http:// or https://");
         } while (true);
 
         return new OpenCurrentAccountDTO(common.name, common.privilege, common.pin, common.initialAmount, companyName,
@@ -288,22 +241,6 @@ public class AccountUI {
 
     private CommonAccountInfo getCommonInfo(Scanner sc, AccountValidator av) {
         String name = acceptName(sc, av);
-
-        // Initial Amount
-        // TODO: this has to be based on privilege
-        double initialAmount;
-        do {
-            System.out.println("Enter initial amount: ");
-            if (sc.hasNextDouble()) {
-                initialAmount = sc.nextDouble();
-                if (av.validateInitialAmount(initialAmount)) {
-                    sc.nextLine();
-                    break;
-                }
-            }
-            System.out.println("Enter a valid positive initial amount.");
-            sc.nextLine(); // Consume bad input
-        } while (true);
 
         // Privilege tier
         PrivilegeDTO privilege = null;
@@ -332,15 +269,37 @@ public class AccountUI {
             sc.nextLine(); // Consume bad input
         } while (true);
 
+        // Initial Amount
+        double initialAmount = 0;
+        do {
+            System.out.println("Enter initial amount: ");
+            if (sc.hasNextDouble()) {
+                initialAmount = sc.nextDouble();
+                sc.nextLine();
+                try {
+                    av.validateInitialAmount(initialAmount);
+                    av.validateMinimumBalance(privilege, initialAmount);
+                    break;
+                } catch (InvalidInputException e) {
+                    System.out.println(e.getMessage());
+                }
+            } else {
+                System.out.println("Enter a valid positive initial amount.");
+                sc.nextLine(); // Consume bad input
+            }
+        } while (true);
+
         // Accept PIN Number
         String pin;
         do {
             System.out.println("Enter a 4-digit PIN: ");
             pin = sc.nextLine();
-            if (av.validatePin(pin)) {
+            try {
+                av.validatePin(pin);
                 break;
+            } catch (InvalidInputException e) {
+                System.out.println(e.getMessage());
             }
-            System.out.println("PIN must be a valid 4-digit number.");
         } while (true);
 
         return new CommonAccountInfo(name, initialAmount, privilege, pin);
