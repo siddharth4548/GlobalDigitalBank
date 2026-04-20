@@ -9,15 +9,23 @@ import com.gdb.models.FundTransfer;
 import com.gdb.models.Transaction;
 import com.gdb.models.TransactionType;
 import com.gdb.store.TransactionLogStore;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * TransactionLogService
  */
 public class TransactionLogService {
 
+    private static final Logger logger = LogManager.getLogger(TransactionLogService.class);
+
     public void logTransfer(FundTransfer transfer, double fromBalanceAfter, double toBalanceAfter) {
         LocalDateTime now = LocalDateTime.now();
         LocalDate date = now.toLocalDate();
+
+        logger.trace("Logging TRANSFER_OUT for account: {} | Amount: {} | To: {} | Via: {}",
+                transfer.getFromAccount().getAccountNumber(), transfer.getTransferAmount(),
+                transfer.getToAccount().getAccountNumber(), transfer.getTransferMode());
 
         // FromAccount's Record
         Transaction out = new Transaction(
@@ -27,6 +35,10 @@ public class TransactionLogService {
                 now,
                 "Transfer to " + transfer.getToAccount().getAccountNumber() + " via " + transfer.getTransferMode());
         addEntry(transfer.getFromAccount().getAccountNumber(), date, TransactionType.TRANSFER_OUT, out);
+
+        logger.trace("Logging TRANSFER_IN for account: {} | Amount: {} | From: {} | Via: {}",
+                transfer.getToAccount().getAccountNumber(), transfer.getTransferAmount(),
+                transfer.getFromAccount().getAccountNumber(), transfer.getTransferMode());
 
         // ToAccount's Record
         Transaction in = new Transaction(
@@ -39,12 +51,14 @@ public class TransactionLogService {
     }
 
     public void logWithdraw(String accountNum, double amount, double newBalance) {
+        logger.trace("Logging WITHDRAW for account: {} | Amount: {} | New Balance: {}", accountNum, amount, newBalance);
         LocalDateTime now = LocalDateTime.now();
         Transaction t = new Transaction(TransactionType.WITHDRAW, amount, newBalance, now, "Cash withdrawal");
         addEntry(accountNum, now.toLocalDate(), TransactionType.WITHDRAW, t);
     }
 
     public double getDailyTransferTotal(String accountNum, LocalDate date) {
+        logger.trace("getDailyTransferTotal() - Account: {}, Date: {}", accountNum, date);
         var accountLogs = TransactionLogStore.logs.get(accountNum);
         if (accountLogs == null)
             return 0.0;
@@ -57,9 +71,11 @@ public class TransactionLogService {
         if (transferOutLogs == null)
             return 0.0;
 
-        return transferOutLogs.stream()
+        double total = transferOutLogs.stream()
                 .mapToDouble(Transaction::getAmount)
                 .sum();
+        logger.trace("Daily transfer total for account {} on {}: {}", accountNum, date, total);
+        return total;
     }
 
     private void addEntry(String accountNum, LocalDate date, TransactionType type, Transaction transaction) {

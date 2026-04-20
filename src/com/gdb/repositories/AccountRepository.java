@@ -8,6 +8,8 @@ import com.gdb.models.CurrentAccount;
 import com.gdb.models.SavingsAccount;
 import com.gdb.store.AccountStore;
 import com.gdb.utils.AadharUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * AccountRepository
@@ -16,16 +18,23 @@ import com.gdb.utils.AadharUtils;
  */
 public class AccountRepository implements IAccountRepository {
 
+    private static final Logger logger = LogManager.getLogger(AccountRepository.class);
+
     @Override
     public Account getAccountByAccountNumber(String accountNumber) throws AccountRecordNotFoundException {
+        logger.trace("Querying account by account number: {}", accountNumber);
         return AccountStore.accounts.stream()
                 .filter(account -> account.getAccountNumber().equalsIgnoreCase(accountNumber))
                 .findFirst()
-                .orElseThrow(() -> new AccountRecordNotFoundException("Account record not found"));
+                .orElseThrow(() -> {
+                    logger.warn("Account not found for account number: {}", accountNumber);
+                    return new AccountRecordNotFoundException("Account record not found");
+                });
     }
 
     @Override
     public boolean checkIfSavingsAccountExists(String aadharNumber) {
+        logger.trace("Checking if active savings account exists for Aadhar: {}", aadharNumber);
         String normalized = AadharUtils.normalizeAadhar(aadharNumber);
         return AccountStore.accounts.stream()
                 .filter(account -> account instanceof SavingsAccount)
@@ -35,6 +44,7 @@ public class AccountRepository implements IAccountRepository {
 
     @Override
     public boolean checkIfCurrentAccountExists(String registrationNumber) {
+        logger.trace("Checking if active current account exists for Reg#: {}", registrationNumber);
         return AccountStore.accounts.stream()
                 .filter(account -> account instanceof CurrentAccount)
                 .map(account -> (CurrentAccount) account)
@@ -43,6 +53,7 @@ public class AccountRepository implements IAccountRepository {
 
     @Override
     public boolean checkIfAadharIsBlacklisted(String aadharNumber) {
+        logger.trace("Checking blacklist for Aadhar: {}", aadharNumber);
         String normalized = AadharUtils.normalizeAadhar(aadharNumber);
 
         return AccountStore.blackListedAccounts.stream()
@@ -53,6 +64,7 @@ public class AccountRepository implements IAccountRepository {
 
     @Override
     public boolean checkIfCompanyIsBlacklisted(String registrationNumber) {
+        logger.trace("Checking blacklist for company Reg#: {}", registrationNumber);
         if (registrationNumber == null)
             return false;
 
@@ -64,11 +76,14 @@ public class AccountRepository implements IAccountRepository {
 
     @Override
     public String generateAccountNumber() {
-        return AccountStore.getNextAccountNumber();
+        String accNum = AccountStore.getNextAccountNumber();
+        logger.trace("Generated new account number: {}", accNum);
+        return accNum;
     }
 
     @Override
     public boolean storeAccountInformation(Account account) {
+        logger.trace("Storing account {} in AccountStore", account.getAccountNumber());
         return AccountStore.accounts.add(account);
     }
 }

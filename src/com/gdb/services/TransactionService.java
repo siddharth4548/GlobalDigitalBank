@@ -19,11 +19,16 @@ import com.gdb.models.Privilege;
 import com.gdb.models.TransferMode;
 import com.gdb.repositories.IAccountRepository;
 import com.gdb.repositories.ITransactionRepository;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * TransactionService
  */
 public class TransactionService implements ITransactionService {
+
+    private static final Logger logger = LogManager.getLogger(TransactionService.class);
+
     private IAccountRepository accountRepository;
     private ITransactionRepository transactionRepository;
     private TransactionLogService transactionLogService;
@@ -47,22 +52,38 @@ public class TransactionService implements ITransactionService {
         // for a single day.
 
         try {
+            logger.info("Transfer initiated - From: {}, To: {}, Amount: {}, Mode: {}",
+                    dto.getFromAccountNumber(), dto.getToAccountNumber(),
+                    dto.getTransferAmount(), dto.getTransferMode());
+
             // Fetch fromAccount and check if active
+            logger.trace("Fetching fromAccount: {}", dto.getFromAccountNumber());
             Account fromAccount = getAccount(dto.getFromAccountNumber());
             checkAccountIsActive(fromAccount);
+            logger.trace("fromAccount {} is ACTIVE", fromAccount.getAccountNumber());
 
             // Fetch toAccount and check if active
+            logger.trace("Fetching toAccount: {}", dto.getToAccountNumber());
             Account toAccount = getAccount(dto.getToAccountNumber());
             checkAccountIsActive(toAccount);
+            logger.trace("toAccount {} is ACTIVE", toAccount.getAccountNumber());
 
             // Check if pin matches
+            logger.trace("Validating PIN for account: {}", fromAccount.getAccountNumber());
             checkPinNumber(fromAccount.getPinNumber(), dto.getPinNumber());
+            logger.trace("PIN validated successfully");
 
             // Check if fromAccount has sufficient funds for this transaction
+            logger.trace("Checking funds - Balance: {}, Requested: {}",
+                    fromAccount.getBalance(), dto.getTransferAmount());
             checkSufficientFunds(fromAccount.getBalance(), dto.getTransferAmount());
+            logger.trace("Sufficient funds confirmed");
 
             // Check if the Transfer is allowed for today
+            logger.trace("Checking daily transfer limit for account: {} (Privilege: {})",
+                    fromAccount.getAccountNumber(), fromAccount.getPrivilege());
             checkIsTransferAllowed(fromAccount, dto.getTransferAmount(), LocalDate.now());
+            logger.trace("Daily transfer limit check passed");
 
             // Check if this transfer results in the fromAccount's balance dropping below
             // the minumum based on privilege
@@ -70,6 +91,9 @@ public class TransactionService implements ITransactionService {
                     fromAccount.getPrivilege())) {
                 // then warn the user
                 dto.setMinimumBalanceWarning(true);
+                logger.warn("Balance will drop below minimum after transfer - Account: {}, Privilege: {}, Post-transfer balance: {}",
+                        fromAccount.getAccountNumber(), fromAccount.getPrivilege(),
+                        (fromAccount.getBalance() - dto.getTransferAmount()));
             }
 
             // Perform transfer
@@ -77,17 +101,24 @@ public class TransactionService implements ITransactionService {
             double newBalance = performTransferTransaction(fromAccount.getId(), toAccount.getId(),
                     dto.getTransferAmount());
             dto.setNewBalance(newBalance);
+            logger.info("Transfer SUCCESSFUL - From: {}, To: {}, Amount: {}, New Balance: {}",
+                    fromAccount.getAccountNumber(), toAccount.getAccountNumber(),
+                    dto.getTransferAmount(), newBalance);
 
             // Save state
             FundTransfer fundTransfer = new FundTransfer(fromAccount, toAccount, dto.getTransferAmount(),
                     mapToTransferMode(dto.getTransferMode()));
             transactionLogService.logTransfer(fundTransfer, fromAccount.getBalance(), toAccount.getBalance());
+            logger.trace("Transfer logged to TransactionLogStore");
 
             // return response
             return new TransferResponse(dto);
 
         } catch (Exception e) {
             // log
+            logger.error("Transfer FAILED - From: {}, To: {}, Amount: {} | Reason: {}",
+                    dto.getFromAccountNumber(), dto.getToAccountNumber(),
+                    dto.getTransferAmount(), e.getMessage());
             System.out.println("Exception: " + e.getMessage());
             throw e;
         }
@@ -112,25 +143,40 @@ public class TransactionService implements ITransactionService {
 
         double newBalance;
         try {
+            logger.info("Withdraw initiated - Account: {}, Amount: {}",
+                    dto.getAccountNumber(), dto.getWithdrawAmount());
+
             // Retrieve the Account object
+            logger.trace("Fetching account: {}", dto.getAccountNumber());
             Account account = getAccount(dto.getAccountNumber());
             // check account must exist and be active
             checkAccountIsActive(account);
+            logger.trace("Account {} is ACTIVE", account.getAccountNumber());
             // check pin number
+            logger.trace("Validating PIN for account: {}", account.getAccountNumber());
             checkPinNumber(account.getPinNumber(), dto.getPinNumber());
+            logger.trace("PIN validated successfully");
             // check if sufficient funds
+            logger.trace("Checking funds - Balance: {}, Withdrawal: {}", account.getBalance(), dto.getWithdrawAmount());
             checkSufficientFunds(account.getBalance(), dto.getWithdrawAmount());
+            logger.trace("Sufficient funds confirmed");
             if (checkBalanceDropsBelowMinimum(account.getBalance(), dto.getWithdrawAmount(), account.getPrivilege())) {
                 dto.setMinimumBalanceWarning(true);
+                logger.warn("Balance will drop below minimum after withdrawal - Account: {}, Privilege: {}, Post-withdrawal balance: {}",
+                        account.getAccountNumber(), account.getPrivilege(),
+                        (account.getBalance() - dto.getWithdrawAmount()));
             }
             // perform withdraw transaction
             newBalance = performWithdrawTransaction(account.getId(), dto.getWithdrawAmount());
             transactionLogService.logWithdraw(account.getAccountNumber(), dto.getWithdrawAmount(), newBalance);
+            logger.info("Withdrawal SUCCESSFUL - Account: {}, Amount: {}, New Balance: {}",
+                    account.getAccountNumber(), dto.getWithdrawAmount(), newBalance);
 
         } catch (AccountNotActiveException | AccountRecordNotFoundException | IncorrectPinNumberException
                 | InsufficientFundsException e) {
-            // log
-            System.err.println("Exception: " + e.getMessage());
+            // log — System.err.println removed; logger.error above already covers this
+            logger.error("Withdrawal FAILED - Account: {}, Amount: {} | Reason: {}",
+                    dto.getAccountNumber(), dto.getWithdrawAmount(), e.getMessage());
             throw e;
         }
 
@@ -185,7 +231,8 @@ public class TransactionService implements ITransactionService {
     }
 
     private boolean checkPinNumber(String validPinNumber, String dtoPinNumber) throws IncorrectPinNumberException {
-        if (validPinNumber.equalsIgnoreCase(dtoPinNumber)) {
+        // SonarQube S1449: use equals() for PIN — case-sensitive security check
+        if (validPinNumber.equals(dtoPinNumber)) {
             return true;
         } else {
             throw new IncorrectPinNumberException("Entered pin number is incorrect");
