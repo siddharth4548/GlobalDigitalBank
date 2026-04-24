@@ -13,6 +13,8 @@ import com.gdb.utils.AccountValidator;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Scanner;
+import java.util.List;
+import com.gdb.models.Account;
 
 /**
  * AccountUI
@@ -78,6 +80,24 @@ public class AccountUI {
             System.out.println("Registration #: " + current.getRegistrationNumber());
         }
         System.out.println("------------------------------------\n");
+    }
+
+    public void viewAllAccounts() {
+        List<Account> accounts = accountController.getAllAccounts();
+        if (accounts == null || accounts.isEmpty()) {
+            System.out.println("\nNo accounts found in the system.\n");
+            return;
+        }
+
+        System.out.println("\n--- All Accounts Dashboard ---");
+        System.out.printf("%-15s | %-20s | %-10s | %-10s\n", "Account Number", "Name", "Balance", "Status");
+        System.out.println("------------------------------------------------------------------");
+        for (Account acc : accounts) {
+            String status = acc.isActive() ? "Active" : "Closed";
+            System.out.printf("%-15s | %-20s | %-10.2f | %-10s\n",
+                    acc.getAccountNumber(), acc.getName(), acc.getBalance(), status);
+        }
+        System.out.println("------------------------------------------------------------------\n");
     }
 
     //

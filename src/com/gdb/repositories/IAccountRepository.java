@@ -1,5 +1,7 @@
 package com.gdb.repositories;
 
+import java.util.List;
+
 import com.gdb.exceptions.AccountRecordNotFoundException;
 import com.gdb.models.Account;
 
@@ -21,4 +23,6 @@ public interface IAccountRepository {
     public String generateAccountNumber();
 
     public boolean storeAccountInformation(Account account);
+
+    public List<Account> getAllAccounts();
 }

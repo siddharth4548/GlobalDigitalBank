@@ -19,6 +19,12 @@ import com.gdb.repositories.IAccountRepository;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+/**
+ * AccountServiceSavingsImpl
+ * Strategy implementation responsible for opening a new Savings Account.
+ * Performs age verification, duplicate detection, blacklist screening,
+ * and external Aadhar API validation before registering the account.
+ */
 public class AccountServiceSavingsImpl implements IAccountServiceImpl {
 
     private static final Logger logger = LogManager.getLogger(AccountServiceSavingsImpl.class);
@@ -35,95 +41,107 @@ public class AccountServiceSavingsImpl implements IAccountServiceImpl {
     public OpenAccountResponse open(OpenAccountDTO openAccountDTO) throws InvalidAgeException,
             BlacklistedAadharOrCompanyException, AccountAlreadyExistsException, InvalidAadharException {
 
-        OpenSavingsAccountDTO savingsAccountDto = (OpenSavingsAccountDTO) openAccountDTO;
+        OpenSavingsAccountDTO request = (OpenSavingsAccountDTO) openAccountDTO;
 
-        logger.info("Opening savings account request received for Aadhar: {}", savingsAccountDto.getAadharNumber());
+        logger.info("New savings account request received — Aadhar: {}", request.getAadharNumber());
 
-        // Check if age is greater than 18
-        logger.trace("Step 1: Checking age for DOB: {}", savingsAccountDto.getDateOfBirth());
-        checkAge(savingsAccountDto.getDateOfBirth());
-        logger.trace("Step 1 PASSED: Age check cleared");
+        // Rule 1: Applicant must be at least 18 years old
+        logger.trace("Step 1: Verifying minimum age — DOB provided: {}", request.getDateOfBirth());
+        verifyMinimumAge(request.getDateOfBirth());
+        logger.trace("Step 1 PASSED: Age requirement satisfied");
 
-        // Check if account exists and active
-        logger.trace("Step 2: Checking for existing savings account with Aadhar: {}", savingsAccountDto.getAadharNumber());
-        checkIfSavingsAccountExists(savingsAccountDto.getAadharNumber());
-        logger.trace("Step 2 PASSED: No existing active account found");
+        // Rule 2: No existing active savings account should be linked to this Aadhar
+        logger.trace("Step 2: Checking for a pre-existing savings account — Aadhar: {}", request.getAadharNumber());
+        rejectDuplicateSavingsAccount(request.getAadharNumber());
+        logger.trace("Step 2 PASSED: No active duplicate account found");
 
-        // Check if aadhar number is blacklisted
-        logger.trace("Step 3: Checking if Aadhar is blacklisted: {}", savingsAccountDto.getAadharNumber());
-        checkIfAadharIsBlacklisted(savingsAccountDto.getAadharNumber());
-        logger.trace("Step 3 PASSED: Aadhar is not blacklisted");
+        // Rule 3: Aadhar must not appear in the blacklist
+        logger.trace("Step 3: Screening Aadhar against blacklist — Aadhar: {}", request.getAadharNumber());
+        validateAadharNotBlacklisted(request.getAadharNumber());
+        logger.trace("Step 3 PASSED: Aadhar is clear of the blacklist");
 
-        // Check if the aadhar number is valid by contacting the API
-        logger.info("Step 4: Calling external Aadhar API to validate: {}", savingsAccountDto.getAadharNumber());
-        checkIfAadharIsValidWithApi(savingsAccountDto.getAadharNumber());
-        logger.trace("Step 4 PASSED: Aadhar validated by external API");
+        // Rule 4: Confirm Aadhar is legitimate by consulting the external registry
+        logger.info("Step 4: Contacting external Aadhar registry service — Aadhar: {}", request.getAadharNumber());
+        verifyAadharViaRegistry(request.getAadharNumber());
+        logger.trace("Step 4 PASSED: Aadhar confirmed valid by external registry");
 
-        // Generate a new account number
-        String accountNumber = generateAccountNumber();
-        savingsAccountDto.setAccountNumber(accountNumber);
-        logger.trace("Step 5: Generated account number: {}", accountNumber);
+        // Allocate a unique account number
+        String generatedAccNum = assignNewAccountNumber();
+        request.setAccountNumber(generatedAccNum);
+        logger.trace("Step 5: Account number assigned — {}", generatedAccNum);
 
-        // Create and Activate the account
-        SavingsAccount sa = createSavingsAccount(savingsAccountDto, accountNumber);
-        sa.setActive(true);
-        sa.setActivatedDate(LocalDateTime.now());
-        logger.trace("Step 6: SavingsAccount object created and set to ACTIVE");
+        // Construct the SavingsAccount entity and mark it active
+        SavingsAccount newAccount = buildSavingsAccount(request, generatedAccNum);
+        newAccount.setActive(true);
+        newAccount.setActivatedDate(LocalDateTime.now());
+        logger.trace("Step 6: SavingsAccount entity created and activated");
 
-        // Store Account data in the database
-        storeAccountInformation(sa);
-        logger.trace("Step 7: Account stored in repository");
+        // Persist the new account in the data store
+        persistAccount(newAccount);
+        logger.trace("Step 7: Account persisted to the store");
 
-        // Log transaction
-        logAccountCreation(sa.getAccountNumber());
+        // Display confirmation to the user
+        printSuccessMessage(newAccount.getAccountNumber());
 
-        logger.info("Savings account {} opened successfully for Aadhar: {}", accountNumber, savingsAccountDto.getAadharNumber());
+        logger.info("Savings account {} registered successfully — Aadhar: {}",
+                generatedAccNum, request.getAadharNumber());
 
-        // Return the response DTO
-        return new OpenAccountResponse(savingsAccountDto);
+        return new OpenAccountResponse(request);
     }
 
     //
-    // PRIVATE METHODS
+    // PRIVATE HELPERS
     //
-    private boolean checkAge(LocalDate dob) throws InvalidAgeException {
-        Period p = Period.between(dob, LocalDate.now());
-        if (p.getYears() < 18) {
-            logger.warn("Age check FAILED - DOB: {}, Calculated age: {} years (minimum required: 18)", dob, p.getYears());
-            throw new InvalidAgeException("Age must be greater than 18");
+
+    /** Ensures the applicant is at least 18 years old based on their date of birth. */
+    private boolean verifyMinimumAge(LocalDate dob) throws InvalidAgeException {
+        Period agePeriod = Period.between(dob, LocalDate.now());
+        if (agePeriod.getYears() < 18) {
+            logger.warn("Age check FAILED — DOB: {}, Computed age: {} year(s) (minimum: 18)",
+                    dob, agePeriod.getYears());
+            throw new InvalidAgeException("Applicant must be at least 18 years old to open a savings account");
         }
         return true;
     }
 
-    private boolean checkIfSavingsAccountExists(String aadharNumber) throws AccountAlreadyExistsException {
+    /** Throws AccountAlreadyExistsException if an active savings account already exists for this Aadhar. */
+    private boolean rejectDuplicateSavingsAccount(String aadharNumber) throws AccountAlreadyExistsException {
         if (accountRepository.checkIfSavingsAccountExists(aadharNumber)) {
-            logger.warn("Account already exists for Aadhar: {} - rejecting duplicate account request", aadharNumber);
-            throw new AccountAlreadyExistsException("Active savings account already exists for this Aadhar.");
+            logger.warn("Duplicate savings account detected for Aadhar: {} — request rejected", aadharNumber);
+            throw new AccountAlreadyExistsException(
+                    "An active savings account is already registered for this Aadhar number");
         }
         return false;
     }
 
-    private boolean checkIfAadharIsBlacklisted(String aadharNumber) throws BlacklistedAadharOrCompanyException {
+    /** Throws BlacklistedAadharOrCompanyException if the Aadhar is on the blacklist. */
+    private boolean validateAadharNotBlacklisted(String aadharNumber) throws BlacklistedAadharOrCompanyException {
         if (accountRepository.checkIfAadharIsBlacklisted(aadharNumber)) {
-            logger.warn("Blacklisted Aadhar attempted account opening: {}", aadharNumber);
-            throw new BlacklistedAadharOrCompanyException("Aadhar number is blacklisted.");
+            logger.warn("Blacklisted Aadhar detected during account registration: {}", aadharNumber);
+            throw new BlacklistedAadharOrCompanyException(
+                    "This Aadhar number is flagged and cannot be used for account registration");
         }
         return false;
     }
 
-    private boolean checkIfAadharIsValidWithApi(String aadharNumber) throws InvalidAadharException {
+    /** Contacts the external Aadhar API and throws InvalidAadharException if not verified. */
+    private boolean verifyAadharViaRegistry(String aadharNumber) throws InvalidAadharException {
         if (!aadharApiService.checkIfAadharIsValid(aadharNumber)) {
-            logger.error("Aadhar API validation FAILED for number: {} - account opening aborted", aadharNumber);
-            throw new InvalidAadharException("Invalid Aadhar number according to API.");
+            logger.error("External Aadhar registry rejected the number: {} — account creation aborted",
+                    aadharNumber);
+            throw new InvalidAadharException(
+                    "Aadhar number could not be verified by the national registry");
         }
         return true;
     }
 
-    private String generateAccountNumber() {
+    /** Delegates account number generation to the repository. */
+    private String assignNewAccountNumber() {
         return accountRepository.generateAccountNumber();
     }
 
-    private SavingsAccount createSavingsAccount(OpenSavingsAccountDTO dto, String accountNumber) {
+    /** Constructs a SavingsAccount domain object from the provided request DTO. */
+    private SavingsAccount buildSavingsAccount(OpenSavingsAccountDTO dto, String accountNumber) {
         return new SavingsAccount(
                 accountNumber,
                 dto.getName(),
@@ -136,11 +154,13 @@ public class AccountServiceSavingsImpl implements IAccountServiceImpl {
                 dto.getAadharNumber());
     }
 
-    private void storeAccountInformation(SavingsAccount account) {
+    /** Saves the account record in the repository. */
+    private void persistAccount(SavingsAccount account) {
         accountRepository.storeAccountInformation(account);
     }
 
-    private void logAccountCreation(String accountNumber) {
-        System.out.println("Savings Account " + accountNumber + " created successfully.");
+    /** Prints a confirmation message upon successful account creation. */
+    private void printSuccessMessage(String accountNumber) {
+        System.out.println("Savings Account [" + accountNumber + "] has been registered successfully.");
     }
 }

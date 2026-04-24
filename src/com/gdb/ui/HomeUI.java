@@ -28,7 +28,8 @@ public class HomeUI {
             System.out.println("5) Withdraw");
             System.out.println("6) Deposit");
             System.out.println("7) Transfer");
-            System.out.println("8) Exit");
+            System.out.println("8) View All Accounts");
+            System.out.println("9) Exit");
             System.out.println("-------------------------");
             System.out.print("Enter choice: ");
             selection = getUserSelection(sc);
@@ -46,13 +47,26 @@ public class HomeUI {
                     selection = 0;
                     break;
                 case 1:
-                case 3:
-                case 4:
-                case 6:
                     System.out.println("Unimplemented");
                     selection = 0;
                     break;
+                case 3:
+                    transactionUI.closeAccount();
+                    selection = 0;
+                    break;
+                case 4:
+                    transactionUI.viewTransactions();
+                    selection = 0;
+                    break;
+                case 6:
+                    transactionUI.deposit();
+                    selection = 0;
+                    break;
                 case 8:
+                    accountUI.viewAllAccounts();
+                    selection = 0;
+                    break;
+                case 9:
                     System.out.println("Exiting...");
                     break;
                 default:

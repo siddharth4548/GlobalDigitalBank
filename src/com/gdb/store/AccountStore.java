@@ -67,9 +67,6 @@ public class AccountStore {
             accounts.add(account);
         }
 
-        // ── Generate 10,000 additional records (7,000 Savings + 3,000 Current) ──────
-        // Account numbers 10001–20000. All existing accounts above are untouched.
-        DataGenerator.generate(accounts);
 
         blackListedAccounts.add(createBlacklistedAccount(new SavingsAccount("9999", "Blacklisted User", 0.0,
                 Privilege.PLATINUM, "0000", LocalDate.of(1980, 1, 1), Gender.MALE, "0000000000", "600000000010")));

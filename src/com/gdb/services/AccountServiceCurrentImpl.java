@@ -15,6 +15,12 @@ import com.gdb.repositories.IAccountRepository;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+/**
+ * AccountServiceCurrentImpl
+ * Strategy implementation responsible for opening a new Current Account.
+ * Validates that no duplicate account exists for the company and that the
+ * company is not blacklisted before registering the account in the system.
+ */
 public class AccountServiceCurrentImpl implements IAccountServiceImpl {
 
     private static final Logger logger = LogManager.getLogger(AccountServiceCurrentImpl.class);
@@ -29,72 +35,80 @@ public class AccountServiceCurrentImpl implements IAccountServiceImpl {
     public OpenAccountResponse open(OpenAccountDTO openAccountDTO) throws InvalidAgeException,
             BlacklistedAadharOrCompanyException, AccountAlreadyExistsException, InvalidAadharException {
 
-        OpenCurrentAccountDTO currentAccountDto = (OpenCurrentAccountDTO) openAccountDTO;
+        OpenCurrentAccountDTO request = (OpenCurrentAccountDTO) openAccountDTO;
 
-        logger.info("Opening current account request for company: {} (Reg#: {})",
-                currentAccountDto.getCompanyName(), currentAccountDto.getRegistrationNumber());
+        logger.info("New current account request received — Company: {} (Reg#: {})",
+                request.getCompanyName(), request.getRegistrationNumber());
 
-        // Check if account exists and active
-        logger.trace("Step 1: Checking for existing current account with Reg#: {}", currentAccountDto.getRegistrationNumber());
-        checkIfCurrentAccountExists(currentAccountDto.getRegistrationNumber());
-        logger.trace("Step 1 PASSED: No existing active current account");
+        // Rule 1: No active current account should already be linked to this registration number
+        logger.trace("Step 1: Checking for an existing current account — Reg#: {}",
+                request.getRegistrationNumber());
+        rejectDuplicateCurrentAccount(request.getRegistrationNumber());
+        logger.trace("Step 1 PASSED: No duplicate current account found");
 
-        // Check if company registration number is blacklisted
-        logger.trace("Step 2: Checking if company Reg# is blacklisted: {}", currentAccountDto.getRegistrationNumber());
-        checkIfCompanyIsBlacklisted(currentAccountDto.getRegistrationNumber());
+        // Rule 2: Company must not be on the blacklist
+        logger.trace("Step 2: Screening company against the blacklist — Reg#: {}",
+                request.getRegistrationNumber());
+        validateCompanyNotBlacklisted(request.getRegistrationNumber());
         logger.trace("Step 2 PASSED: Company is not blacklisted");
 
-        // Generate a new account number
-        String accountNumber = generateAccountNumber();
-        currentAccountDto.setAccountNumber(accountNumber);
-        logger.trace("Step 3: Generated account number: {}", accountNumber);
+        // Allocate a new unique account number
+        String generatedAccNum = assignNewAccountNumber();
+        request.setAccountNumber(generatedAccNum);
+        logger.trace("Step 3: Account number assigned — {}", generatedAccNum);
 
-        // Create and Activate the account
-        CurrentAccount ca = createCurrentAccount(currentAccountDto, accountNumber);
-        ca.setActive(true);
-        ca.setActivatedDate(LocalDateTime.now());
-        logger.trace("Step 4: CurrentAccount object created and set to ACTIVE");
+        // Construct the CurrentAccount entity and activate it
+        CurrentAccount newAccount = buildCurrentAccount(request, generatedAccNum);
+        newAccount.setActive(true);
+        newAccount.setActivatedDate(LocalDateTime.now());
+        logger.trace("Step 4: CurrentAccount entity created and set to ACTIVE");
 
-        // Store Account data in the database
-        storeAccountInformation(ca);
-        logger.trace("Step 5: Account stored in repository");
+        // Save the account to the data store
+        persistAccount(newAccount);
+        logger.trace("Step 5: Account persisted to repository");
 
-        // Log transaction
-        logAccountCreation(ca.getAccountNumber());
+        // Confirm account creation to the console
+        printSuccessMessage(newAccount.getAccountNumber());
 
-        logger.info("Current account {} opened successfully for company: {}",
-                accountNumber, currentAccountDto.getCompanyName());
+        logger.info("Current account {} registered successfully — Company: {}",
+                generatedAccNum, request.getCompanyName());
 
-        // Return the response DTO
-        return new OpenAccountResponse(currentAccountDto);
+        return new OpenAccountResponse(request);
     }
 
     //
-    // PRIVATE METHODS
+    // PRIVATE HELPERS
     //
 
-    private boolean checkIfCurrentAccountExists(String registrationNumber) throws AccountAlreadyExistsException {
+    /** Throws AccountAlreadyExistsException if an active current account exists for this registration number. */
+    private boolean rejectDuplicateCurrentAccount(String registrationNumber) throws AccountAlreadyExistsException {
         if (accountRepository.checkIfCurrentAccountExists(registrationNumber)) {
-            logger.warn("Current account already exists for Reg#: {} - rejecting duplicate", registrationNumber);
+            logger.warn("Duplicate current account detected — Reg#: {} — request rejected", registrationNumber);
             throw new AccountAlreadyExistsException(
-                    "Active current account already exists for this registration number.");
+                    "A current account is already active under this company registration number");
         }
         return false;
     }
 
-    private boolean checkIfCompanyIsBlacklisted(String registrationNumber) throws BlacklistedAadharOrCompanyException {
+    /** Throws BlacklistedAadharOrCompanyException if the company is on the blacklist. */
+    private boolean validateCompanyNotBlacklisted(String registrationNumber)
+            throws BlacklistedAadharOrCompanyException {
         if (accountRepository.checkIfCompanyIsBlacklisted(registrationNumber)) {
-            logger.warn("Blacklisted company attempted account opening - Reg#: {}", registrationNumber);
-            throw new BlacklistedAadharOrCompanyException("Company registration number is blacklisted.");
+            logger.warn("Blacklisted company registration attempted account opening — Reg#: {}",
+                    registrationNumber);
+            throw new BlacklistedAadharOrCompanyException(
+                    "This company registration number is flagged and cannot be used");
         }
         return false;
     }
 
-    private String generateAccountNumber() {
+    /** Delegates account number generation to the repository layer. */
+    private String assignNewAccountNumber() {
         return accountRepository.generateAccountNumber();
     }
 
-    private CurrentAccount createCurrentAccount(OpenCurrentAccountDTO dto, String accountNumber) {
+    /** Constructs a CurrentAccount domain entity from the supplied request DTO. */
+    private CurrentAccount buildCurrentAccount(OpenCurrentAccountDTO dto, String accountNumber) {
         return new CurrentAccount(
                 accountNumber,
                 dto.getName(),
@@ -106,11 +120,13 @@ public class AccountServiceCurrentImpl implements IAccountServiceImpl {
                 dto.getRegistrationNumber());
     }
 
-    private void storeAccountInformation(CurrentAccount account) {
+    /** Persists the new account record to the account store via the repository. */
+    private void persistAccount(CurrentAccount account) {
         accountRepository.storeAccountInformation(account);
     }
 
-    private void logAccountCreation(String accountNumber) {
-        System.out.println("Current Account " + accountNumber + " created successfully.");
+    /** Prints a console confirmation upon successful account registration. */
+    private void printSuccessMessage(String accountNumber) {
+        System.out.println("Current Account [" + accountNumber + "] has been registered successfully.");
     }
 }

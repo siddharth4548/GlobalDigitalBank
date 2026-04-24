@@ -30,4 +30,10 @@ public class TransactionValidator {
             throw new InvalidInputException("Transfer amount must be greater than zero");
         }
     }
+
+    public void validateDepositAmount(double amount) throws InvalidInputException {
+        if (amount <= 0) {
+            throw new InvalidInputException("Deposit amount must be greater than zero");
+        }
+    }
 }

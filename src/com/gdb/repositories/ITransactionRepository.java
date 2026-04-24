@@ -11,4 +11,5 @@ public interface ITransactionRepository {
 
     public double transferAmount(int fromId, int toId, double transferAmount) throws AccountRecordNotFoundException;
 
+    public double depositAmount(int id, double depositAmount) throws AccountRecordNotFoundException;
 }

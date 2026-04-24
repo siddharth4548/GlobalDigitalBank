@@ -84,9 +84,11 @@ public class DataGenerator {
      * - 7,000 SavingsAccounts  (accounts 10001 – 17000)
      * - 3,000 CurrentAccounts  (accounts 17001 – 20000)
      */
-    public static void generate(List<Account> accounts) {
-        generateSavingsAccounts(accounts, 7_000, 10_001);
-        generateCurrentAccounts(accounts, 3_000, 17_001);
+    public static void generate(List<Account> accounts, int count) {
+        int savingsCount = (int) (count * 0.7);
+        int currentCount = count - savingsCount;
+        generateSavingsAccounts(accounts, savingsCount, 10_001);
+        generateCurrentAccounts(accounts, currentCount, 10_001 + savingsCount);
     }
 
     // ── Savings generation ─────────────────────────────────────────────────────

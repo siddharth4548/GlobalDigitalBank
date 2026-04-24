@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import com.gdb.models.FundTransfer;
 import com.gdb.models.Transaction;
@@ -76,6 +78,34 @@ public class TransactionLogService {
                 .sum();
         logger.trace("Daily transfer total for account {} on {}: {}", accountNum, date, total);
         return total;
+    }
+
+    public void logDeposit(String accountNum, double amount, double newBalance) {
+        logger.trace("Logging DEPOSIT for account: {} | Amount: {} | New Balance: {}", accountNum, amount, newBalance);
+        LocalDateTime now = LocalDateTime.now();
+        Transaction t = new Transaction(TransactionType.DEPOSIT, amount, newBalance, now, "Cash deposit");
+        addEntry(accountNum, now.toLocalDate(), TransactionType.DEPOSIT, t);
+    }
+
+    public List<Transaction> getAllTransactions(String accountNum) {
+        logger.trace("getAllTransactions() called for account: {}", accountNum);
+        var accountLogs = TransactionLogStore.logs.get(accountNum);
+        if (accountLogs == null) {
+            return new ArrayList<>();
+        }
+
+        List<Transaction> allTransactions = new ArrayList<>();
+        
+        // Flatten the Map<LocalDate, Map<TransactionType, List<Transaction>>> structure
+        for (var dateMap : accountLogs.values()) {
+            for (var typeMap : dateMap.values()) {
+                allTransactions.addAll(typeMap);
+            }
+        }
+
+        // Sort by timestamp descending (newest first)
+        allTransactions.sort((t1, t2) -> t2.getTimestamp().compareTo(t1.getTimestamp()));
+        return allTransactions;
     }
 
     private void addEntry(String accountNum, LocalDate date, TransactionType type, Transaction transaction) {

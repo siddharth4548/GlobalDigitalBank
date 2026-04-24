@@ -58,4 +58,23 @@ public class TransactionRepository implements ITransactionRepository {
 
         return fromAccount.getBalance();
     }
+
+    @Override
+    public double depositAmount(int id, double depositAmount) throws AccountRecordNotFoundException {
+        logger.trace("depositAmount() called - Account ID: {}, Amount: {}", id, depositAmount);
+
+        var fetchedAccount = AccountStore.accounts.stream()
+                .filter(account -> id == account.getId())
+                .findFirst()
+                .orElseThrow(() -> {
+                    logger.warn("Account not found for ID: {} during deposit", id);
+                    return new AccountRecordNotFoundException("Account Not Found");
+                });
+
+        double newBalance = fetchedAccount.getBalance() + depositAmount;
+        fetchedAccount.setBalance(newBalance);
+        logger.trace("Balance updated - Account ID: {}, Old Balance: {}, Deposited: {}, New Balance: {}",
+                id, (newBalance - depositAmount), depositAmount, newBalance);
+        return newBalance;
+    }
 }

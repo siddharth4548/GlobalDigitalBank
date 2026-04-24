@@ -3,6 +3,8 @@ package com.gdb.services;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.Period;
+import java.util.List;
+import java.time.Period;
 
 import com.gdb.apis.integrations.IAadharApiService;
 import com.gdb.dtos.OpenAccountDTO;
@@ -23,7 +25,10 @@ import com.gdb.dtos.responses.OpenAccountResponse;
  */
 public class AccountService implements IAccountService {
 
-    public AccountService() {
+    private IAccountRepository accountRepository;
+
+    public AccountService(IAccountRepository accountRepository) {
+        this.accountRepository = accountRepository;
     }
 
     @Override
@@ -57,5 +62,10 @@ public class AccountService implements IAccountService {
         // Delegate to the specific implementation based on DTO type
         IAccountServiceImpl impl = AccountServiceImplFactory.create(openAccountDTO.getClass());
         return impl.open(openAccountDTO);
+    }
+
+    @Override
+    public List<Account> getAllAccounts() {
+        return accountRepository.getAllAccounts();
     }
 }

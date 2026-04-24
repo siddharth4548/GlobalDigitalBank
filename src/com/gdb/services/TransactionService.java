@@ -5,8 +5,14 @@ import java.time.LocalDate;
 import com.gdb.dtos.TransferDTO;
 import com.gdb.dtos.TransferModeDTO;
 import com.gdb.dtos.WithdrawDTO;
+import com.gdb.dtos.DepositDTO;
+import com.gdb.dtos.CloseAccountDTO;
+import com.gdb.dtos.ViewTransactionsDTO;
 import com.gdb.dtos.responses.TransferResponse;
 import com.gdb.dtos.responses.WithdrawResponse;
+import com.gdb.dtos.responses.DepositResponse;
+import com.gdb.dtos.responses.CloseAccountResponse;
+import com.gdb.dtos.responses.ViewTransactionsResponse;
 import com.gdb.exceptions.AccountAlreadyExistsException;
 import com.gdb.exceptions.AccountNotActiveException;
 import com.gdb.exceptions.AccountRecordNotFoundException;
@@ -24,6 +30,9 @@ import org.apache.logging.log4j.Logger;
 
 /**
  * TransactionService
+ * Handles all transactional operations — fund transfer and withdrawal.
+ * Applies business rules such as PIN verification, balance checks,
+ * privilege-based daily limits, and minimum balance warnings.
  */
 public class TransactionService implements ITransactionService {
 
@@ -44,82 +53,79 @@ public class TransactionService implements ITransactionService {
     public TransferResponse transfer(TransferDTO dto)
             throws AccountRecordNotFoundException, AccountNotActiveException, IncorrectPinNumberException,
             InsufficientFundsException, DailyTransferLimitExceededException {
-        // 3. Logic Rules:
-        // From account and To account need to exist and are both active.
-        // PIN number needs to match the PIN for from account number from DB.
-        // From account needs to have sufficient balance
-        // Transfer amount(s) must not exceed the maximum for the privilege level set
-        // for a single day.
+        /*
+         * Fund Transfer Business Rules:
+         * 1. Both the sender and the receiver must exist and be active.
+         * 2. PIN entered by the user must match the sender's stored PIN.
+         * 3. Sender must have enough balance to cover the transfer amount.
+         * 4. The transfer must not push the sender past their privilege-tier daily limit.
+         * 5. If the resulting balance drops below the minimum, issue a warning.
+         */
 
         try {
-            logger.info("Transfer initiated - From: {}, To: {}, Amount: {}, Mode: {}",
+            logger.info("Fund transfer initiated — Sender: {}, Receiver: {}, Amount: {}, Mode: {}",
                     dto.getFromAccountNumber(), dto.getToAccountNumber(),
                     dto.getTransferAmount(), dto.getTransferMode());
 
-            // Fetch fromAccount and check if active
-            logger.trace("Fetching fromAccount: {}", dto.getFromAccountNumber());
-            Account fromAccount = getAccount(dto.getFromAccountNumber());
-            checkAccountIsActive(fromAccount);
-            logger.trace("fromAccount {} is ACTIVE", fromAccount.getAccountNumber());
+            // Resolve and validate the sender account
+            logger.trace("Looking up sender account: {}", dto.getFromAccountNumber());
+            Account sender = lookupAccount(dto.getFromAccountNumber());
+            ensureAccountActive(sender);
+            logger.trace("Sender account {} confirmed ACTIVE", sender.getAccountNumber());
 
-            // Fetch toAccount and check if active
-            logger.trace("Fetching toAccount: {}", dto.getToAccountNumber());
-            Account toAccount = getAccount(dto.getToAccountNumber());
-            checkAccountIsActive(toAccount);
-            logger.trace("toAccount {} is ACTIVE", toAccount.getAccountNumber());
+            // Resolve and validate the receiver account
+            logger.trace("Looking up receiver account: {}", dto.getToAccountNumber());
+            Account receiver = lookupAccount(dto.getToAccountNumber());
+            ensureAccountActive(receiver);
+            logger.trace("Receiver account {} confirmed ACTIVE", receiver.getAccountNumber());
 
-            // Check if pin matches
-            logger.trace("Validating PIN for account: {}", fromAccount.getAccountNumber());
-            checkPinNumber(fromAccount.getPinNumber(), dto.getPinNumber());
-            logger.trace("PIN validated successfully");
+            // Verify the PIN entered matches the sender's PIN on record
+            logger.trace("Verifying PIN for sender account: {}", sender.getAccountNumber());
+            validatePin(sender.getPinNumber(), dto.getPinNumber());
+            logger.trace("PIN verification passed");
 
-            // Check if fromAccount has sufficient funds for this transaction
-            logger.trace("Checking funds - Balance: {}, Requested: {}",
-                    fromAccount.getBalance(), dto.getTransferAmount());
-            checkSufficientFunds(fromAccount.getBalance(), dto.getTransferAmount());
-            logger.trace("Sufficient funds confirmed");
+            // Confirm the sender holds sufficient funds for this operation
+            logger.trace("Balance check — Available: {}, Requested: {}",
+                    sender.getBalance(), dto.getTransferAmount());
+            ensureSufficientBalance(sender.getBalance(), dto.getTransferAmount());
+            logger.trace("Balance check passed — funds are sufficient");
 
-            // Check if the Transfer is allowed for today
-            logger.trace("Checking daily transfer limit for account: {} (Privilege: {})",
-                    fromAccount.getAccountNumber(), fromAccount.getPrivilege());
-            checkIsTransferAllowed(fromAccount, dto.getTransferAmount(), LocalDate.now());
-            logger.trace("Daily transfer limit check passed");
+            // Apply the daily transfer cap based on the sender's privilege tier
+            logger.trace("Checking daily limit for account: {} (Tier: {})",
+                    sender.getAccountNumber(), sender.getPrivilege());
+            enforceDailyLimit(sender, dto.getTransferAmount(), LocalDate.now());
+            logger.trace("Daily limit check passed");
 
-            // Check if this transfer results in the fromAccount's balance dropping below
-            // the minumum based on privilege
-            if (checkBalanceDropsBelowMinimum(fromAccount.getBalance(), dto.getTransferAmount(),
-                    fromAccount.getPrivilege())) {
-                // then warn the user
+            // Warn if the post-transfer balance will fall below the minimum threshold
+            if (willBreachMinimumBalance(sender.getBalance(), dto.getTransferAmount(),
+                    sender.getPrivilege())) {
                 dto.setMinimumBalanceWarning(true);
-                logger.warn("Balance will drop below minimum after transfer - Account: {}, Privilege: {}, Post-transfer balance: {}",
-                        fromAccount.getAccountNumber(), fromAccount.getPrivilege(),
-                        (fromAccount.getBalance() - dto.getTransferAmount()));
+                logger.warn("Post-transfer balance will breach minimum — Account: {}, Tier: {}, Resulting balance: {}",
+                        sender.getAccountNumber(), sender.getPrivilege(),
+                        (sender.getBalance() - dto.getTransferAmount()));
             }
 
-            // Perform transfer
-            // Perform transfer
-            double newBalance = performTransferTransaction(fromAccount.getId(), toAccount.getId(),
+            // Execute the transfer and record the updated balance
+            double updatedBalance = executeFundTransfer(sender.getId(), receiver.getId(),
                     dto.getTransferAmount());
-            dto.setNewBalance(newBalance);
-            logger.info("Transfer SUCCESSFUL - From: {}, To: {}, Amount: {}, New Balance: {}",
-                    fromAccount.getAccountNumber(), toAccount.getAccountNumber(),
-                    dto.getTransferAmount(), newBalance);
+            dto.setNewBalance(updatedBalance);
+            logger.info("Fund transfer SUCCESSFUL — Sender: {}, Receiver: {}, Amount: {}, Sender's New Balance: {}",
+                    sender.getAccountNumber(), receiver.getAccountNumber(),
+                    dto.getTransferAmount(), updatedBalance);
 
-            // Save state
-            FundTransfer fundTransfer = new FundTransfer(fromAccount, toAccount, dto.getTransferAmount(),
-                    mapToTransferMode(dto.getTransferMode()));
-            transactionLogService.logTransfer(fundTransfer, fromAccount.getBalance(), toAccount.getBalance());
-            logger.trace("Transfer logged to TransactionLogStore");
+            // Persist a transaction log entry for audit purposes
+            FundTransfer transferDetails = new FundTransfer(sender, receiver, dto.getTransferAmount(),
+                    toTransferMode(dto.getTransferMode()));
+            transactionLogService.logTransfer(transferDetails, sender.getBalance(), receiver.getBalance());
+            logger.trace("Transfer record saved to transaction log");
 
-            // return response
             return new TransferResponse(dto);
 
         } catch (Exception e) {
-            // log
-            logger.error("Transfer FAILED - From: {}, To: {}, Amount: {} | Reason: {}",
+            logger.error("Fund transfer FAILED — Sender: {}, Receiver: {}, Amount: {} | Cause: {}",
                     dto.getFromAccountNumber(), dto.getToAccountNumber(),
                     dto.getTransferAmount(), e.getMessage());
-            System.out.println("Exception: " + e.getMessage());
+            System.out.println("Transaction Error: " + e.getMessage());
             throw e;
         }
     }
@@ -129,136 +135,209 @@ public class TransactionService implements ITransactionService {
             AccountAlreadyExistsException, IncorrectPinNumberException, InsufficientFundsException,
             AccountNotActiveException {
         /*
-         * 3. Business Rules:
-         * - Account must exist and be active
-         * - PIN number needs to match PIN in the DB
-         * - Account related to the Account Number should have sufficient funds.
-         * -- if no, then do not perform transaction and return the correct status code
-         * <- Controller
-         * -- if withdrawing causes balance to drop below minimum balance (dictated by
-         * Privilege tier):
-         * --- warn after performing this transaction
-         * - Transaction log: accountNumber, transaction,
+         * Withdrawal Business Rules:
+         * 1. The account must exist and be in active status.
+         * 2. The entered PIN must match the account's stored PIN.
+         * 3. Requested amount must not exceed the current balance.
+         * 4. If the resulting balance drops below the privilege-tier minimum, warn.
          */
 
-        double newBalance;
+        double updatedBalance;
         try {
-            logger.info("Withdraw initiated - Account: {}, Amount: {}",
+            logger.info("Withdrawal initiated — Account: {}, Amount: {}",
                     dto.getAccountNumber(), dto.getWithdrawAmount());
 
-            // Retrieve the Account object
-            logger.trace("Fetching account: {}", dto.getAccountNumber());
-            Account account = getAccount(dto.getAccountNumber());
-            // check account must exist and be active
-            checkAccountIsActive(account);
-            logger.trace("Account {} is ACTIVE", account.getAccountNumber());
-            // check pin number
-            logger.trace("Validating PIN for account: {}", account.getAccountNumber());
-            checkPinNumber(account.getPinNumber(), dto.getPinNumber());
-            logger.trace("PIN validated successfully");
-            // check if sufficient funds
-            logger.trace("Checking funds - Balance: {}, Withdrawal: {}", account.getBalance(), dto.getWithdrawAmount());
-            checkSufficientFunds(account.getBalance(), dto.getWithdrawAmount());
-            logger.trace("Sufficient funds confirmed");
-            if (checkBalanceDropsBelowMinimum(account.getBalance(), dto.getWithdrawAmount(), account.getPrivilege())) {
+            // Lookup the account record
+            logger.trace("Resolving account: {}", dto.getAccountNumber());
+            Account targetAccount = lookupAccount(dto.getAccountNumber());
+
+            // Confirm account is in an active state
+            ensureAccountActive(targetAccount);
+            logger.trace("Account {} is ACTIVE", targetAccount.getAccountNumber());
+
+            // Verify the PIN matches
+            logger.trace("PIN check for account: {}", targetAccount.getAccountNumber());
+            validatePin(targetAccount.getPinNumber(), dto.getPinNumber());
+            logger.trace("PIN check passed");
+
+            // Ensure enough balance exists
+            logger.trace("Balance check — Available: {}, Withdrawal: {}",
+                    targetAccount.getBalance(), dto.getWithdrawAmount());
+            ensureSufficientBalance(targetAccount.getBalance(), dto.getWithdrawAmount());
+            logger.trace("Balance is sufficient for withdrawal");
+
+            // Raise a warning if balance will fall below minimum after this withdrawal
+            if (willBreachMinimumBalance(targetAccount.getBalance(), dto.getWithdrawAmount(),
+                    targetAccount.getPrivilege())) {
                 dto.setMinimumBalanceWarning(true);
-                logger.warn("Balance will drop below minimum after withdrawal - Account: {}, Privilege: {}, Post-withdrawal balance: {}",
-                        account.getAccountNumber(), account.getPrivilege(),
-                        (account.getBalance() - dto.getWithdrawAmount()));
+                logger.warn("Post-withdrawal balance will breach minimum — Account: {}, Tier: {}, Resulting balance: {}",
+                        targetAccount.getAccountNumber(), targetAccount.getPrivilege(),
+                        (targetAccount.getBalance() - dto.getWithdrawAmount()));
             }
-            // perform withdraw transaction
-            newBalance = performWithdrawTransaction(account.getId(), dto.getWithdrawAmount());
-            transactionLogService.logWithdraw(account.getAccountNumber(), dto.getWithdrawAmount(), newBalance);
-            logger.info("Withdrawal SUCCESSFUL - Account: {}, Amount: {}, New Balance: {}",
-                    account.getAccountNumber(), dto.getWithdrawAmount(), newBalance);
+
+            // Deduct the amount and record the new balance
+            updatedBalance = executeWithdrawal(targetAccount.getId(), dto.getWithdrawAmount());
+            transactionLogService.logWithdraw(targetAccount.getAccountNumber(), dto.getWithdrawAmount(), updatedBalance);
+            logger.info("Withdrawal SUCCESSFUL — Account: {}, Amount: {}, Updated Balance: {}",
+                    targetAccount.getAccountNumber(), dto.getWithdrawAmount(), updatedBalance);
 
         } catch (AccountNotActiveException | AccountRecordNotFoundException | IncorrectPinNumberException
                 | InsufficientFundsException e) {
-            // log — System.err.println removed; logger.error above already covers this
-            logger.error("Withdrawal FAILED - Account: {}, Amount: {} | Reason: {}",
+            logger.error("Withdrawal FAILED — Account: {}, Amount: {} | Cause: {}",
                     dto.getAccountNumber(), dto.getWithdrawAmount(), e.getMessage());
             throw e;
         }
 
-        // return response
-        return constructResponse(dto, newBalance);
+        return buildWithdrawResponse(dto, updatedBalance);
+    }
+
+    @Override
+    public DepositResponse deposit(DepositDTO dto) throws AccountRecordNotFoundException, AccountNotActiveException {
+        logger.info("Deposit initiated — Account: {}, Amount: {}", dto.getAccountNumber(), dto.getDepositAmount());
+
+        Account targetAccount = lookupAccount(dto.getAccountNumber());
+        ensureAccountActive(targetAccount);
+
+        double updatedBalance = executeDeposit(targetAccount.getId(), dto.getDepositAmount());
+        transactionLogService.logDeposit(targetAccount.getAccountNumber(), dto.getDepositAmount(), updatedBalance);
+        
+        DepositResponse response = new DepositResponse(dto);
+        response.setNewBalance(updatedBalance);
+        logger.info("Deposit SUCCESSFUL — Account: {}, Amount: {}, Updated Balance: {}", targetAccount.getAccountNumber(), dto.getDepositAmount(), updatedBalance);
+        return response;
+    }
+
+    @Override
+    public CloseAccountResponse closeAccount(CloseAccountDTO dto) throws AccountRecordNotFoundException, IncorrectPinNumberException, InsufficientFundsException {
+        logger.info("Close Account initiated — Account: {}", dto.getAccountNumber());
+
+        Account targetAccount = lookupAccount(dto.getAccountNumber());
+        
+        // Ensure account is already active, can't close an already closed account
+        try {
+            ensureAccountActive(targetAccount);
+        } catch(AccountNotActiveException e) {
+            throw new InsufficientFundsException("Account is already closed or inactive.");
+        }
+
+        validatePin(targetAccount.getPinNumber(), dto.getPinNumber());
+
+        if (targetAccount.getBalance() != 0.0) {
+            throw new InsufficientFundsException("Account balance must be exactly 0.0 to close account. Current Balance: " + targetAccount.getBalance());
+        }
+
+        targetAccount.setActive(false);
+        logger.info("Account Closed SUCCESSFUL — Account: {}", targetAccount.getAccountNumber());
+
+        return new CloseAccountResponse(dto);
+    }
+
+    @Override
+    public ViewTransactionsResponse viewTransactions(ViewTransactionsDTO dto) throws AccountRecordNotFoundException, IncorrectPinNumberException {
+        logger.info("View Transactions initiated — Account: {}", dto.getAccountNumber());
+
+        Account targetAccount = lookupAccount(dto.getAccountNumber());
+        validatePin(targetAccount.getPinNumber(), dto.getPinNumber());
+
+        var transactions = transactionLogService.getAllTransactions(dto.getAccountNumber());
+        
+        ViewTransactionsResponse response = new ViewTransactionsResponse(dto);
+        response.setTransactions(transactions);
+        logger.info("View Transactions SUCCESSFUL — Account: {}, Count: {}", targetAccount.getAccountNumber(), transactions.size());
+        
+        return response;
     }
 
     //
-    // PRIVATE METHODS
+    // PRIVATE HELPER METHODS
     //
-    private boolean checkIsTransferAllowed(Account a, double transferAmount, LocalDate date)
+
+    /**
+     * Checks whether the transfer amount is within the sender's daily privilege limit.
+     * Throws DailyTransferLimitExceededException if the cap would be breached.
+     */
+    private boolean enforceDailyLimit(Account sender, double transferAmount, LocalDate date)
             throws DailyTransferLimitExceededException {
-        double currentTotal = transactionLogService.getDailyTransferTotal(a.getAccountNumber(), date);
-        double limit = 0;
-        if (a.getPrivilege() == Privilege.PLATINUM) {
-            limit = 100000;
-        } else if (a.getPrivilege() == Privilege.GOLD) {
-            limit = 50000;
-        } else if (a.getPrivilege() == Privilege.SILVER) {
-            limit = 25000;
+        double alreadyTransferredToday = transactionLogService.getDailyTransferTotal(sender.getAccountNumber(), date);
+        double dailyMaxLimit = 0;
+        if (sender.getPrivilege() == Privilege.PLATINUM) {
+            dailyMaxLimit = 100000;
+        } else if (sender.getPrivilege() == Privilege.GOLD) {
+            dailyMaxLimit = 50000;
+        } else if (sender.getPrivilege() == Privilege.SILVER) {
+            dailyMaxLimit = 25000;
         }
 
-        if (currentTotal + transferAmount > limit) {
-            throw new DailyTransferLimitExceededException("Daily transfer limit exceeded for " + a.getPrivilege()
-                    + " tier. Limit: " + limit + ", Current Total: " + currentTotal + ", Requested: " + transferAmount);
+        if (alreadyTransferredToday + transferAmount > dailyMaxLimit) {
+            throw new DailyTransferLimitExceededException(
+                    "Daily transfer cap reached for " + sender.getPrivilege()
+                    + " tier. Cap: " + dailyMaxLimit
+                    + ", Already used: " + alreadyTransferredToday
+                    + ", Requested: " + transferAmount);
         }
         return true;
     }
 
-    private Account getAccount(String accountNumber) throws AccountRecordNotFoundException {
+    /** Retrieves an account by account number from the repository. */
+    private Account lookupAccount(String accountNumber) throws AccountRecordNotFoundException {
         return accountRepository.getAccountByAccountNumber(accountNumber);
     }
 
-    private WithdrawResponse constructResponse(WithdrawDTO dto, double newBalance) {
-        dto.setNewBalance(newBalance);
+    /** Builds a WithdrawResponse using the updated balance from the DTO. */
+    private WithdrawResponse buildWithdrawResponse(WithdrawDTO dto, double updatedBalance) {
+        dto.setNewBalance(updatedBalance);
         return new WithdrawResponse(dto);
     }
 
-    private boolean checkBalanceDropsBelowMinimum(double balance, double withdrawAmount, Privilege privilege) {
-        if (balance - withdrawAmount < AccountPrivilegeManager.getMinimumBalance(privilege)) {
-            return true;
+    /**
+     * Returns true if withdrawing the given amount would take the balance
+     * below the minimum required for the account's privilege tier.
+     */
+    private boolean willBreachMinimumBalance(double balance, double withdrawAmount, Privilege privilege) {
+        return (balance - withdrawAmount) < AccountPrivilegeManager.getMinimumBalance(privilege);
+    }
+
+    /** Throws AccountNotActiveException if the account is not in an active state. */
+    private boolean ensureAccountActive(Account account) throws AccountNotActiveException {
+        if (!account.isActive()) {
+            throw new AccountNotActiveException("Account is currently inactive and cannot be used");
         }
-        return false;
+        return true;
     }
 
-    private boolean checkAccountIsActive(Account account) throws AccountNotActiveException {
-        if (account.isActive()) {
-            return true;
-        } else {
-            throw new AccountNotActiveException("This account is not Active");
+    /** Validates that the entered PIN matches the account's stored PIN. */
+    private boolean validatePin(String storedPin, String enteredPin) throws IncorrectPinNumberException {
+        if (!storedPin.equals(enteredPin)) {
+            throw new IncorrectPinNumberException("The PIN you entered does not match our records");
         }
+        return true;
     }
 
-    private boolean checkPinNumber(String validPinNumber, String dtoPinNumber) throws IncorrectPinNumberException {
-        // SonarQube S1449: use equals() for PIN — case-sensitive security check
-        if (validPinNumber.equals(dtoPinNumber)) {
-            return true;
-        } else {
-            throw new IncorrectPinNumberException("Entered pin number is incorrect");
+    /** Throws InsufficientFundsException if the balance cannot cover the requested amount. */
+    private boolean ensureSufficientBalance(double balance, double requestedAmount) throws InsufficientFundsException {
+        if (balance - requestedAmount < 0) {
+            throw new InsufficientFundsException("Account balance is too low to complete this transaction");
         }
-
+        return true;
     }
 
-    private boolean checkSufficientFunds(double balance, double withdrawAmount) throws InsufficientFundsException {
-        if (balance - withdrawAmount >= 0) {
-            return true;
-        } else {
-            throw new InsufficientFundsException("Insufficient funds to perform this transaction");
-        }
-
+    /** Delegates the debit operation to the transaction repository. */
+    private double executeWithdrawal(int id, double amount) throws AccountRecordNotFoundException {
+        return transactionRepository.withdrawAmount(id, amount);
     }
 
-    private double performWithdrawTransaction(int id, double requestedAmount) throws AccountRecordNotFoundException {
-        return transactionRepository.withdrawAmount(id, requestedAmount);
+    private double executeDeposit(int id, double amount) throws AccountRecordNotFoundException {
+        return transactionRepository.depositAmount(id, amount);
     }
 
-    private double performTransferTransaction(int fromId, int toId, double transferAmount)
+    /** Delegates the fund transfer operation to the transaction repository. */
+    private double executeFundTransfer(int fromId, int toId, double amount)
             throws AccountRecordNotFoundException {
-        return transactionRepository.transferAmount(fromId, toId, transferAmount);
+        return transactionRepository.transferAmount(fromId, toId, amount);
     }
 
-    private TransferMode mapToTransferMode(TransferModeDTO dtoMode) {
+    /** Converts a TransferModeDTO to its corresponding domain enum TransferMode. */
+    private TransferMode toTransferMode(TransferModeDTO dtoMode) {
         return TransferMode.valueOf(dtoMode.name());
     }
 

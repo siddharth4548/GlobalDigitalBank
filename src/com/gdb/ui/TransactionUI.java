@@ -4,12 +4,21 @@ import com.gdb.controllers.ITransactionController;
 import com.gdb.dtos.TransferDTO;
 import com.gdb.dtos.TransferModeDTO;
 import com.gdb.dtos.WithdrawDTO;
+import com.gdb.dtos.DepositDTO;
+import com.gdb.dtos.CloseAccountDTO;
+import com.gdb.dtos.ViewTransactionsDTO;
 import com.gdb.dtos.responses.TransferResponse;
 import com.gdb.dtos.responses.WithdrawResponse;
+import com.gdb.dtos.responses.DepositResponse;
+import com.gdb.dtos.responses.CloseAccountResponse;
+import com.gdb.dtos.responses.ViewTransactionsResponse;
 import com.gdb.exceptions.InvalidInputException;
 import com.gdb.utils.TransactionValidator;
+import com.gdb.models.Transaction;
+import java.time.format.DateTimeFormatter;
 
 import java.util.Scanner;
+import java.util.List;
 
 public class TransactionUI {
 
@@ -98,6 +107,49 @@ public class TransactionUI {
         displayTransferResponse(response);
     }
 
+    public void deposit() {
+        Scanner sc = new Scanner(System.in);
+        DepositDTO depositDto = acceptDepositDetails(sc);
+
+        DepositResponse response = transactionController.deposit(depositDto);
+        if (response.getHttpStatusCode() != 200) {
+            System.out.println("Deposit Transaction failed.");
+            System.out.println("Details: " + response.getMessage());
+            return;
+        }
+        displayDepositResponse(response);
+    }
+
+    public void viewTransactions() {
+        Scanner sc = new Scanner(System.in);
+        ViewTransactionsDTO dto = acceptViewTransactionsDetails(sc);
+
+        ViewTransactionsResponse response = transactionController.viewTransactions(dto);
+        if (response.getHttpStatusCode() != 200) {
+            System.out.println("View Transactions failed.");
+            System.out.println("Details: " + response.getMessage());
+            return;
+        }
+        displayViewTransactionsResponse(response);
+    }
+
+    public void closeAccount() {
+        Scanner sc = new Scanner(System.in);
+        CloseAccountDTO closeAccountDto = acceptCloseAccountDetails(sc);
+
+        CloseAccountResponse response = transactionController.closeAccount(closeAccountDto);
+        if (response.getHttpStatusCode() != 200) {
+            System.out.println("Close Account failed.");
+            System.out.println("Details: " + response.getMessage());
+            return;
+        }
+        
+        System.out.println("\n Account Closed Successfully ");
+        System.out.println("------------------------------------\n");
+        System.out.println("Message: " + response.getMessage());
+        System.out.println("------------------------------------\n");
+    }
+
     //
     // PRIVATE methods
     //
@@ -143,6 +195,33 @@ public class TransactionUI {
         double withdrawAmount = acceptWithdrawAmount(sc, tv);
 
         return new WithdrawDTO(accountNumber, withdrawAmount, pinNumber);
+    }
+
+    private DepositDTO acceptDepositDetails(Scanner sc) {
+        var tv = new TransactionValidator();
+
+        String accountNumber = acceptAccountNumber(sc, tv, "Enter your account number: ");
+        double depositAmount = acceptDepositAmount(sc, tv);
+
+        return new DepositDTO(accountNumber, depositAmount);
+    }
+
+    private ViewTransactionsDTO acceptViewTransactionsDetails(Scanner sc) {
+        var tv = new TransactionValidator();
+
+        String accountNumber = acceptAccountNumber(sc, tv, "Enter your account number: ");
+        String pinNumber = acceptPinNumber(sc, tv);
+
+        return new ViewTransactionsDTO(accountNumber, pinNumber);
+    }
+
+    private CloseAccountDTO acceptCloseAccountDetails(Scanner sc) {
+        var tv = new TransactionValidator();
+
+        String accountNumber = acceptAccountNumber(sc, tv, "Enter your account number to close: ");
+        String pinNumber = acceptPinNumber(sc, tv);
+
+        return new CloseAccountDTO(accountNumber, pinNumber);
     }
 
     private TransferModeDTO acceptTransferMode(Scanner sc) {
@@ -224,6 +303,25 @@ public class TransactionUI {
         }
     }
 
+    private double acceptDepositAmount(Scanner sc, TransactionValidator tv) {
+        while (true) {
+            System.out.println("Enter amount to deposit: ");
+            if (sc.hasNextDouble()) {
+                double amount = sc.nextDouble();
+                try {
+                    sc.nextLine();
+                    tv.validateDepositAmount(amount);
+                    return amount;
+                } catch (InvalidInputException e) {
+                    System.out.println(e.getMessage());
+                }
+            } else {
+                System.out.println("Please enter a valid numeric amount.");
+                sc.nextLine(); // consume bad input
+            }
+        }
+    }
+
     private void displayWithdrawResponse(WithdrawResponse response) {
         var dto = response.getWithdrawDTO();
         System.out.println("\n Transaction Status ");
@@ -237,5 +335,41 @@ public class TransactionUI {
             }
         }
         System.out.println("------------------------------------\n");
+    }
+
+    private void displayDepositResponse(DepositResponse response) {
+        var dto = response.getDepositDTO();
+        System.out.println("\n Deposit Status ");
+        System.out.println("------------------------------------\n");
+        System.out.println("Message : " + response.getMessage());
+        if (response.getHttpStatusCode() == 200) {
+            System.out.println("New Balance : " + response.getNewBalance());
+        }
+        System.out.println("------------------------------------\n");
+    }
+
+    private void displayViewTransactionsResponse(ViewTransactionsResponse response) {
+        List<Transaction> transactions = response.getTransactions();
+        
+        System.out.println("\n--- Transaction History for Account: " + response.getViewTransactionsDTO().getAccountNumber() + " ---");
+        
+        if (transactions == null || transactions.isEmpty()) {
+            System.out.println("No transactions found for this account.");
+            System.out.println("------------------------------------------------------------------------------------------------------------------\n");
+            return;
+        }
+
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        System.out.printf("%-20s | %-15s | %-10s | %-15s | %-35s\n", "Date & Time", "Type", "Amount", "Balance", "Description");
+        System.out.println("------------------------------------------------------------------------------------------------------------------");
+        for (Transaction t : transactions) {
+            System.out.printf("%-20s | %-15s | %-10.2f | %-15.2f | %-35s\n",
+                    t.getTimestamp().format(formatter),
+                    t.getType(),
+                    t.getAmount(),
+                    t.getBalanceAfter(),
+                    t.getDescription());
+        }
+        System.out.println("------------------------------------------------------------------------------------------------------------------\n");
     }
 }
